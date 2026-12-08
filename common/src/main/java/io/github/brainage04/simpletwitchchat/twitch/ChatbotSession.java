@@ -21,7 +21,10 @@ final class ChatbotSession {
     private boolean completed;
 
     ChatbotSession(
-            Supplier<Bot> bots, Runnable prompt, Runnable authorized, Consumer<String> errors) {
+            final Supplier<Bot> bots,
+            final Runnable prompt,
+            final Runnable authorized,
+            final Consumer<String> errors) {
         this.bots = bots;
         this.prompt = prompt;
         this.authorized = authorized;
@@ -29,129 +32,132 @@ final class ChatbotSession {
     }
 
     synchronized URI getActivationUri() {
-        return activationUri;
+        return this.activationUri;
     }
 
     void initialize() {
-        replace(current -> current == null, null);
+        this.replace(current -> current == null, null);
     }
 
     void regenerate() {
-        replace(current -> true, null);
+        this.replace(current -> true, null);
     }
 
-    private void expire(Bot requestBot) {
-        replace(current -> current == requestBot, LOGIN_EXPIRED);
+    private void expire(final Bot requestBot) {
+        this.replace(current -> current == requestBot, LOGIN_EXPIRED);
     }
 
-    private void replace(Predicate<Bot> replaces, String notice) {
-        Bot previous;
-        Bot requestBot;
+    private void replace(final Predicate<Bot> replaces, final String notice) {
+        final Bot previous;
+        final Bot requestBot;
         synchronized (this) {
-            if (!replaces.test(bot)) {
+            if (!replaces.test(this.bot)) {
                 return;
             }
-            previous = bot;
-            requestBot = bots.get();
-            bot = requestBot;
-            activationUri = null;
-            completed = false;
+            previous = this.bot;
+            requestBot = this.bots.get();
+            this.bot = requestBot;
+            this.activationUri = null;
+            this.completed = false;
         }
         closeBot(previous);
         if (notice != null) {
-            errors.accept(notice);
+            this.errors.accept(notice);
         }
         try {
-            requestBot.executeAuthorization(() -> requestAuthorization(requestBot));
+            requestBot.executeAuthorization(() -> this.requestAuthorization(requestBot));
         } catch (RuntimeException exception) {
-            fail(
+            this.fail(
                     requestBot,
                     "Could not start Twitch authorisation. Use /regenerateauthurl to try again.");
         }
     }
 
-    private void requestAuthorization(Bot requestBot) {
+    private void requestAuthorization(final Bot requestBot) {
         synchronized (this) {
-            if (bot != requestBot) {
+            if (this.bot != requestBot) {
                 return;
             }
         }
         try {
-            URI uri =
+            final URI uri =
                     requestBot.authorize(
-                            token -> complete(requestBot, token),
-                            message -> fail(requestBot, message));
+                            token -> this.complete(requestBot, token),
+                            message -> this.fail(requestBot, message));
             synchronized (this) {
                 // A response can finish before the initial HTTP request returns.
-                if (bot != requestBot || completed) {
+                if (this.bot != requestBot || this.completed) {
                     return;
                 }
-                activationUri = uri;
+                this.activationUri = uri;
             }
-            prompt.run();
+            this.prompt.run();
         } catch (RuntimeException exception) {
-            fail(requestBot, "Could not contact Twitch. Use /regenerateauthurl to try again.");
+            this.fail(requestBot, "Could not contact Twitch. Use /regenerateauthurl to try again.");
         }
     }
 
-    private void complete(Bot requestBot, OAuth2Credential token) {
+    private void complete(final Bot requestBot, final OAuth2Credential token) {
         synchronized (this) {
-            if (bot != requestBot || completed) {
+            if (this.bot != requestBot || this.completed) {
                 return;
             }
-            completed = true;
-            activationUri = null;
+            this.completed = true;
+            this.activationUri = null;
         }
         try {
             requestBot.start(
-                    token, () -> fail(requestBot, CONNECTION_FAILED), () -> expire(requestBot));
+                    token,
+                    () -> this.fail(requestBot, CONNECTION_FAILED),
+                    () -> this.expire(requestBot));
             synchronized (this) {
-                if (bot == requestBot) {
-                    authorized.run();
+                if (this.bot == requestBot) {
+                    this.authorized.run();
                 }
             }
         } catch (RuntimeException exception) {
-            fail(requestBot, CONNECTION_FAILED);
+            this.fail(requestBot, CONNECTION_FAILED);
         }
     }
 
-    private void fail(Bot requestBot, String message) {
+    private void fail(final Bot requestBot, final String message) {
         synchronized (this) {
-            if (bot != requestBot) {
+            if (this.bot != requestBot) {
                 return;
             }
-            bot = null;
-            activationUri = null;
-            completed = false;
+            this.bot = null;
+            this.activationUri = null;
+            this.completed = false;
         }
         closeBot(requestBot);
-        errors.accept(message);
+        this.errors.accept(message);
     }
 
-    boolean sendChatMessage(String message) {
-        Bot current;
+    boolean sendChatMessage(final String message) {
+        final Bot current;
         synchronized (this) {
-            current = bot;
+            current = this.bot;
         }
         if (current == null) {
-            errors.accept("Twitch chat is not authorised. Use /regenerateauthurl to try again.");
+            this.errors.accept(
+                    "Twitch chat is not authorised. Use /regenerateauthurl to try again.");
             return false;
         }
         return current.sendChatMessage(message);
     }
 
     void close() {
-        Bot previous;
+        final Bot previous;
         synchronized (this) {
-            previous = bot;
-            bot = null;
-            activationUri = null;
-            completed = false;
+            previous = this.bot;
+            this.bot = null;
+            this.activationUri = null;
+            this.completed = false;
         }
         closeBot(previous);
     }
 
-    private static void closeBot(Bot previous) {
+    private static void closeBot(final Bot previous) {
         if (previous != null) {
             previous.close();
         }

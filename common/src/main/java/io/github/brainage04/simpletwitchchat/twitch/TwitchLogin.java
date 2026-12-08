@@ -14,9 +14,9 @@ import okhttp3.Response;
 final class TwitchLogin extends TwitchIdentityProvider {
     private final String validateUrl;
 
-    TwitchLogin(String clientId, String baseUrl) {
+    TwitchLogin(final String clientId, final String baseUrl) {
         super(clientId, null, null, baseUrl);
-        validateUrl = baseUrl + "/validate";
+        this.validateUrl = baseUrl + "/validate";
     }
 
     // twitch4j counts every 4xx as an invalid token (TwitchIdentityProvider.java:57-58), so a rate
@@ -24,13 +24,13 @@ final class TwitchLogin extends TwitchIdentityProvider {
     // an invalid token with 401: https://dev.twitch.tv/docs/authentication/validate-tokens/
     // TwitchChat asks this provider too before it reconnects anonymously (TwitchChat.java:351-352).
     @Override
-    public Optional<Boolean> isCredentialValid(OAuth2Credential credential) {
-        Request request =
+    public Optional<Boolean> isCredentialValid(final OAuth2Credential credential) {
+        final Request request =
                 new Request.Builder()
-                        .url(validateUrl)
+                        .url(this.validateUrl)
                         .header("Authorization", "OAuth " + credential.getAccessToken())
                         .build();
-        try (Response response = httpClient.newCall(request).execute()) {
+        try (Response response = this.httpClient.newCall(request).execute()) {
             if (response.isSuccessful()) {
                 return Optional.of(true);
             }
@@ -48,27 +48,27 @@ final class TwitchLogin extends TwitchIdentityProvider {
     // https://dev.twitch.tv/docs/authentication/refresh-tokens/
     // The parameters travel in the body because the token must not appear in a URL that HTTP
     // logging could keep.
-    Renewal renew(OAuth2Credential credential) {
-        String refreshToken = credential.getRefreshToken();
+    Renewal renew(final OAuth2Credential credential) {
+        final String refreshToken = credential.getRefreshToken();
         if (refreshToken == null || refreshToken.isBlank()) {
             // Nothing is left to renew with, so only a new authorisation brings the chat back.
             return Renewal.REFUSED;
         }
-        Request request =
+        final Request request =
                 new Request.Builder()
-                        .url(tokenUrl)
+                        .url(this.tokenUrl)
                         .post(
                                 new FormBody.Builder()
                                         .add("grant_type", "refresh_token")
                                         .add("refresh_token", refreshToken)
-                                        .add("client_id", clientId)
+                                        .add("client_id", this.clientId)
                                         .build())
                         .build();
-        try (Response response = httpClient.newCall(request).execute()) {
+        try (Response response = this.httpClient.newCall(request).execute()) {
             // Twitch answers a spent or invalid refresh token with 400 "Invalid refresh token";
             // every other code, a 429 or a 5xx included, says nothing about the token, so the next
             // hourly check asks again: https://dev.twitch.tv/docs/authentication/refresh-tokens/
-            int code = response.code();
+            final int code = response.code();
             if (code == HttpURLConnection.HTTP_BAD_REQUEST
                     || code == HttpURLConnection.HTTP_UNAUTHORIZED) {
                 return Renewal.REFUSED;
@@ -76,13 +76,14 @@ final class TwitchLogin extends TwitchIdentityProvider {
             if (!response.isSuccessful() || response.body() == null) {
                 return Renewal.UNKNOWN;
             }
-            JsonObject answer = JsonParser.parseString(response.body().string()).getAsJsonObject();
+            final JsonObject answer =
+                    JsonParser.parseString(response.body().string()).getAsJsonObject();
             if (!answer.has("access_token")) {
                 return Renewal.UNKNOWN;
             }
             return Renewal.renewed(
                     new OAuth2Credential(
-                            getProviderName(),
+                            this.getProviderName(),
                             answer.get("access_token").getAsString(),
                             answer.has("refresh_token")
                                     ? answer.get("refresh_token").getAsString()

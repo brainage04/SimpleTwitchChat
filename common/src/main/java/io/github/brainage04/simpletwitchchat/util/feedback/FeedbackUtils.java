@@ -9,18 +9,22 @@ import net.minecraft.sounds.SoundEvents;
 public final class FeedbackUtils {
     private FeedbackUtils() {}
 
-    public static void sendMessage(LocalPlayer player, String message, MessageType messageType) {
+    public static void sendMessage(
+            final LocalPlayer player, final String message, final EnumMessageType messageType) {
         sendMessage(player, Component.literal(message), messageType);
     }
 
     public static void sendMessage(
-            LocalPlayer player, MutableComponent message, MessageType messageType) {
+            final LocalPlayer player,
+            final MutableComponent message,
+            final EnumMessageType messageType) {
+        MutableComponent formatted = message;
         switch (messageType) {
-            case INFO -> message = message.withStyle(ChatFormatting.YELLOW);
-            case ERROR -> message = message.withStyle(ChatFormatting.RED);
-            case SUCCESS -> message = message.withStyle(ChatFormatting.GREEN);
+            case INFO -> formatted = formatted.withStyle(ChatFormatting.YELLOW);
+            case ERROR -> formatted = formatted.withStyle(ChatFormatting.RED);
+            case SUCCESS -> formatted = formatted.withStyle(ChatFormatting.GREEN);
         }
-        player.sendSystemMessage(message);
+        player.sendSystemMessage(formatted);
         player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 1, 1);
     }
 }

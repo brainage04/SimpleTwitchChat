@@ -8,18 +8,18 @@ import java.util.function.Consumer;
 final class PendingFeedback<P> {
     private final List<Consumer<P>> pending = new ArrayList<>();
 
-    void send(P player, Consumer<P> message) {
+    void send(final P player, final Consumer<P> message) {
         if (player == null) {
-            pending.add(message);
+            this.pending.add(message);
             return;
         }
-        flush(player);
+        this.flush(player);
         message.accept(player);
     }
 
-    void flush(P player) {
-        List<Consumer<P>> waiting = List.copyOf(pending);
-        pending.clear();
+    void flush(final P player) {
+        final List<Consumer<P>> waiting = List.copyOf(this.pending);
+        this.pending.clear();
         waiting.forEach(message -> message.accept(player));
     }
 }

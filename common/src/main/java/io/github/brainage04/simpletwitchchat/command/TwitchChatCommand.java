@@ -2,8 +2,8 @@ package io.github.brainage04.simpletwitchchat.command;
 
 import io.github.brainage04.simpletwitchchat.SimpleTwitchChatState;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
+import io.github.brainage04.simpletwitchchat.util.feedback.EnumMessageType;
 import io.github.brainage04.simpletwitchchat.util.feedback.FeedbackUtils;
-import io.github.brainage04.simpletwitchchat.util.feedback.MessageType;
 import net.minecraft.client.player.LocalPlayer;
 
 public final class TwitchChatCommand {
@@ -14,16 +14,16 @@ public final class TwitchChatCommand {
         return SimpleTwitchChatState.twitchChatToggled;
     }
 
-    public static int execute(LocalPlayer player) {
-        String chat = toggleTwitchChat() ? "Twitch" : "Minecraft";
+    public static int execute(final LocalPlayer player) {
+        final String chat = toggleTwitchChat() ? "Twitch" : "Minecraft";
         FeedbackUtils.sendMessage(
                 player,
                 "Chat messages will now be sent through %s chat by default.".formatted(chat),
-                MessageType.INFO);
+                EnumMessageType.INFO);
         return 1;
     }
 
-    public static int execute(String message) {
+    public static int execute(final String message) {
         return InstalledChatbot.sendChatMessage(message) ? 1 : 0;
     }
 }
