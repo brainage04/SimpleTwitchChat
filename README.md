@@ -1,40 +1,33 @@
 # SimpleTwitchChat
 
-SimpleTwitchChat is a mod that connects your Twitch and Minecraft chats.
-
-SimpleTwitchChat is available for both Fabric and NeoForge on Minecraft 26.3; it is client-only on both loaders.
-
-Each time you launch Minecraft, authorise the SimpleTwitchChat bot when prompted in chat; without that authorisation you cannot send or view messages in your Twitch chat. Once a message in your Minecraft chat confirms the bot is authorised, you can view and send Twitch chat messages from Minecraft. While the game runs, the mod renews that authorisation on its own, without asking for your username or password.
+SimpleTwitchChat is a client-side Fabric and NeoForge mod for Minecraft 26.3 that connects your Twitch and Minecraft chats.
 
 ## Features
 
-- Your Twitch chat messages appear in your Minecraft chat.
-- Your Minecraft chat messages appear in your Twitch chat when you use `/twitchchat <message>`. `/twitchchat` on its own switches the default between sending in Minecraft chat and sending in Twitch chat.
-- Messages sent while Twitch chat is disconnected or your Twitch login has expired are rejected. When Twitch refuses a message, its reason appears in your Minecraft chat. When your login expires, the mod renews it with the authorisation it already holds. A new authorisation link appears only when Twitch refuses that renewal; while Twitch cannot be reached, the mod tries again at its next hourly check.
+- **Twitch chat in Minecraft**: your Twitch chat messages appear in your Minecraft chat
+- **Minecraft chat in Twitch**: your Minecraft chat messages appear in your Twitch chat when you use the `/twitchchat` commands
+- **Authorisation**: each time you launch Minecraft, authorise the SimpleTwitchChat bot when prompted in chat, and without it you cannot send or view messages in your Twitch chat. Once a message in your Minecraft chat confirms the bot is authorised, you can view and send Twitch chat messages from Minecraft
+- **Automatic renewal**: while the game runs, the mod renews that authorisation on its own with the authorisation it already holds, without asking for your username or password, and a new authorisation link appears only when Twitch refuses the renewal
+- **Rejected messages**: messages sent while Twitch chat is disconnected or your Twitch login has expired are rejected, and when Twitch refuses a message its reason appears in your Minecraft chat
+- **Reconnecting**: while Twitch cannot be reached, the mod tries again at its next hourly check
 
-## Getting started
+## Requirements
 
-- Minecraft 26.3 and Java 25.
-- Fabric Loader 0.19.5 or newer with Fabric API, or NeoForge 26.3.0.99 or newer.
-- Install the matching JAR on the client only.
+- Minecraft 26.3
+- Java 25+
+- Fabric Loader 0.19.5+ w/ [Fabric API](https://modrinth.com/mod/fabric-api) or NeoForge 26.3.0.99+
 
 ## Commands
 
-- `/twitchchat` - Switches between sending your chat messages in Minecraft chat versus Twitch chat by default.
-- `/twitchchat <message>` - Sends a message in your Twitch chat.
-- `/twc` - Short for `/twitchchat`, with the same message argument.
-- `/regenerateauthurl` - Cancels the current authorisation and connection, then requests a new authorisation link.
-
-## Configuration
-
-No configuration yet.
-
-## Compatibility
-
-No known incompatibilities.
+- `/twitchchat` - switches between sending your chat messages in Minecraft chat versus Twitch chat by default
+- `/twitchchat <message>` - sends a message in your Twitch chat
+- `/twc` - short for `/twitchchat`, with the same message argument
+- `/regenerateauthurl` - cancels the current authorisation and connection, then requests a new authorisation link
 
 ## Documentation
 
-- [Development](docs/DEVELOPMENT.md) - build and test commands.
-- [Releases](docs/RELEASE.md) - release procedure.
-- [Modrinth publishing](docs/MODRINTH.md) - publishing configuration.
+- [Building and GameTests](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/GRADLE_RUN_TASKS.md)
+- [Releases](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/RELEASE.md)
+- [Modrinth publishing](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/MODRINTH.md)
+- [CurseForge publishing](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/CURSEFORGE.md)
+- [Development](docs/DEVELOPMENT.md) - mutation tests and recording

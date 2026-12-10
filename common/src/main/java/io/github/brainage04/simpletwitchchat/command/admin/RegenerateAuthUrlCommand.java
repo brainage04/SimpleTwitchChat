@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 public final class RegenerateAuthUrlCommand {
     private RegenerateAuthUrlCommand() {}
 
-    public static int execute(LocalPlayer player) {
+    public static int execute(final LocalPlayer player) {
         player.sendSystemMessage(Component.literal("Restarting installed chatbot..."));
         InstalledChatbot.regenerate();
         return 1;

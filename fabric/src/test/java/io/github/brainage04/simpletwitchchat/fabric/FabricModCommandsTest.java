@@ -25,15 +25,16 @@ class FabricModCommandsTest {
 
     @BeforeEach
     void buildCommandTree() {
-        ClientCommandRegistrationCallback.EVENT.invoker().register(dispatcher, null);
+        ClientCommandRegistrationCallback.EVENT.invoker().register(this.dispatcher, null);
     }
 
     @Test
     void registersTwitchChatUnderItsOwnNameAndAShortAlias() {
-        CommandNode<FabricClientCommandSource> twitchchat =
-                dispatcher.getRoot().getChild("twitchchat");
+        final CommandNode<FabricClientCommandSource> twitchchat =
+                this.dispatcher.getRoot().getChild("twitchchat");
         assertNotNull(twitchchat, "/twitchchat must be registered");
-        CommandNode<FabricClientCommandSource> alias = dispatcher.getRoot().getChild("twc");
+        final CommandNode<FabricClientCommandSource> alias =
+                this.dispatcher.getRoot().getChild("twc");
         assertNotNull(alias, "/twc must be registered");
         assertSame(twitchchat, alias.getRedirect(), "/twc must redirect into /twitchchat");
         assertEquals(
@@ -43,6 +44,6 @@ class FabricModCommandsTest {
 
     @Test
     void noLongerHidesAServersOwnTcCommand() {
-        assertNull(dispatcher.getRoot().getChild("tc"));
+        assertNull(this.dispatcher.getRoot().getChild("tc"));
     }
 }

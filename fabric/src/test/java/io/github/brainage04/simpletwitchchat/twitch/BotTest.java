@@ -70,20 +70,21 @@ class BotTest {
     private final List<OAuth2Credential> renewals = new CopyOnWriteArrayList<>();
     private final Bot bot =
             new Bot(
-                    executor,
+                    this.executor,
                     null,
-                    (token, backoff) -> client,
-                    token -> loginValid.get(),
+                    (token, backoff) -> this.client,
+                    token -> this.loginValid.get(),
                     this::renew,
-                    (sender, message) -> messages.add(sender + ": " + message),
-                    errors::add);
+                    (sender, message) -> this.messages.add(sender + ": " + message),
+                    this.errors::add);
 
     @BeforeEach
     void captureListeners() {
-        var events = client.getEventManager();
+        final var events = this.client.getEventManager();
         doAnswer(
                         invocation -> {
-                            listeners.put(invocation.getArgument(0), invocation.getArgument(1));
+                            this.listeners.put(
+                                    invocation.getArgument(0), invocation.getArgument(1));
                             return null;
                         })
                 .when(events)
@@ -93,309 +94,312 @@ class BotTest {
     }
 
     private OAuth2Credential token() {
-        OAuth2Credential token = mock(OAuth2Credential.class);
+        final OAuth2Credential token = mock(OAuth2Credential.class);
         when(token.getUserName()).thenReturn("streamer");
         return token;
     }
 
-    private Renewal renew(OAuth2Credential credential) {
-        renewals.add(credential);
-        return renewalAnswer.get();
+    private Renewal renew(final OAuth2Credential credential) {
+        this.renewals.add(credential);
+        return this.renewalAnswer.get();
     }
 
     private void start() {
-        startWith(token());
+        this.startWith(this.token());
     }
 
-    private void startWith(OAuth2Credential credential) {
-        bot.start(
+    private void startWith(final OAuth2Credential credential) {
+        this.bot.start(
                 credential,
-                () -> sessionEvents.add("connection lost"),
-                () -> sessionEvents.add("login expired"));
-        when(client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
-        when(client.isChannelJoined("streamer")).thenReturn(true);
-        when(client.sendMessage(any(), any())).thenReturn(true);
-        runQueuedTasks();
+                () -> this.sessionEvents.add("connection lost"),
+                () -> this.sessionEvents.add("login expired"));
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        when(this.client.isChannelJoined("streamer")).thenReturn(true);
+        when(this.client.sendMessage(any(), any())).thenReturn(true);
+        this.runQueuedTasks();
     }
 
-    private static OAuth2Credential liveLogin(String accessToken, String refreshToken) {
+    private static OAuth2Credential liveLogin(final String accessToken, final String refreshToken) {
         return new OAuth2Credential(
                 "twitch", accessToken, refreshToken, null, "streamer", 3600, List.of());
     }
 
     private void runQueuedTasks() {
         try {
-            executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
+            this.executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
         } catch (Exception exception) {
             throw new AssertionError(exception);
         }
     }
 
-    private void fire(Class<?> type, Object event) {
-        listeners.get(type).accept(event);
+    private void fire(final Class<?> type, final Object event) {
+        this.listeners.get(type).accept(event);
     }
 
     @AfterEach
     void close() {
-        bot.close();
+        this.bot.close();
     }
 
     @Test
     void joinsOnAuthorizationBeforeFirstSendAndReceivesMessages() {
-        start();
-        verify(client).joinChannel("streamer");
-        ChannelMessageEvent event = mock(ChannelMessageEvent.class, RETURNS_DEEP_STUBS);
+        this.start();
+        verify(this.client).joinChannel("streamer");
+        final ChannelMessageEvent event = mock(ChannelMessageEvent.class, RETURNS_DEEP_STUBS);
         when(event.getUser().getName()).thenReturn("viewer");
         when(event.getMessage()).thenReturn("hello");
-        fire(ChannelMessageEvent.class, event);
-        assertEquals(List.of("viewer: hello"), messages);
+        this.fire(ChannelMessageEvent.class, event);
+        assertEquals(List.of("viewer: hello"), this.messages);
     }
 
     @Test
     void sendsAndEchoesOneMessageWithoutRejoining() {
-        start();
-        assertTrue(bot.sendChatMessage("hello"));
-        verify(client).sendMessage("streamer", "hello");
-        verify(client).joinChannel("streamer");
-        assertEquals(List.of("streamer: hello"), messages);
-        assertTrue(errors.isEmpty());
+        this.start();
+        assertTrue(this.bot.sendChatMessage("hello"));
+        verify(this.client).sendMessage("streamer", "hello");
+        verify(this.client).joinChannel("streamer");
+        assertEquals(List.of("streamer: hello"), this.messages);
+        assertTrue(this.errors.isEmpty());
     }
 
     @Test
     void messageTwitchDoesNotQueueIsReportedAndNotEchoed() {
-        start();
-        when(client.sendMessage("streamer", "lost")).thenReturn(false);
-        assertFalse(bot.sendChatMessage("lost"));
-        assertTrue(messages.isEmpty());
-        assertEquals(List.of(Bot.NOT_SENT), errors);
+        this.start();
+        when(this.client.sendMessage("streamer", "lost")).thenReturn(false);
+        assertFalse(this.bot.sendChatMessage("lost"));
+        assertTrue(this.messages.isEmpty());
+        assertEquals(List.of(Bot.NOT_SENT), this.errors);
     }
 
     @Test
     void twitchNoticesForTheOwnChannelAreShown() {
-        start();
-        ChannelNoticeEvent own = mock(ChannelNoticeEvent.class, RETURNS_DEEP_STUBS);
+        this.start();
+        final ChannelNoticeEvent own = mock(ChannelNoticeEvent.class, RETURNS_DEEP_STUBS);
         when(own.getChannel().getName()).thenReturn("streamer");
         when(own.getMessage()).thenReturn("§cYour message was not sent because it is identical.");
-        ChannelNoticeEvent other = mock(ChannelNoticeEvent.class, RETURNS_DEEP_STUBS);
+        final ChannelNoticeEvent other = mock(ChannelNoticeEvent.class, RETURNS_DEEP_STUBS);
         when(other.getChannel().getName()).thenReturn("someone");
         when(other.getMessage()).thenReturn("elsewhere");
-        fire(ChannelNoticeEvent.class, own);
-        fire(ChannelNoticeEvent.class, other);
-        assertEquals(List.of("Twitch: Your message was not sent because it is identical."), errors);
+        this.fire(ChannelNoticeEvent.class, own);
+        this.fire(ChannelNoticeEvent.class, other);
+        assertEquals(
+                List.of("Twitch: Your message was not sent because it is identical."), this.errors);
     }
 
     @Test
     void formattingCodesFromTwitchAreNotRendered() {
-        start();
-        bot.receiveMessage("vie§kwer", "§kx§r§ehi §");
-        assertTrue(bot.sendChatMessage("§cred"));
-        assertEquals(List.of("viewer: xhi ", "streamer: red"), messages);
+        this.start();
+        this.bot.receiveMessage("vie§kwer", "§kx§r§ehi §");
+        assertTrue(this.bot.sendChatMessage("§cred"));
+        assertEquals(List.of("viewer: xhi ", "streamer: red"), this.messages);
     }
 
     @ParameterizedTest
     @EnumSource(
             value = WebsocketConnectionState.class,
             names = {"DISCONNECTED", "RECONNECTING", "LOST"})
-    void disconnectedMessagesAreRejectedAndNotEchoed(WebsocketConnectionState state) {
-        start();
-        when(client.getState()).thenReturn(state);
-        assertFalse(bot.sendChatMessage("lost"));
-        verify(client, never()).sendMessage("streamer", "lost");
-        assertTrue(messages.isEmpty());
-        assertTrue(errors.getFirst().contains("not connected"));
+    void disconnectedMessagesAreRejectedAndNotEchoed(final WebsocketConnectionState state) {
+        this.start();
+        when(this.client.getState()).thenReturn(state);
+        assertFalse(this.bot.sendChatMessage("lost"));
+        verify(this.client, never()).sendMessage("streamer", "lost");
+        assertTrue(this.messages.isEmpty());
+        assertTrue(this.errors.getFirst().contains("not connected"));
     }
 
     @Test
     void connectedButUnjoinedMessagesAreRejectedAndNotEchoed() {
-        start();
-        when(client.isChannelJoined("streamer")).thenReturn(false);
-        assertFalse(bot.sendChatMessage("lost"));
-        verify(client, never()).sendMessage("streamer", "lost");
-        assertTrue(messages.isEmpty());
-        assertTrue(errors.getFirst().contains("not connected"));
+        this.start();
+        when(this.client.isChannelJoined("streamer")).thenReturn(false);
+        assertFalse(this.bot.sendChatMessage("lost"));
+        verify(this.client, never()).sendMessage("streamer", "lost");
+        assertTrue(this.messages.isEmpty());
+        assertTrue(this.errors.getFirst().contains("not connected"));
     }
 
     @Test
     void unauthorizedMessagesAreRejected() {
-        assertFalse(bot.sendChatMessage("lost"));
-        assertTrue(errors.getFirst().contains("not authorised"));
-        verify(client, never()).sendMessage(any(), any());
+        assertFalse(this.bot.sendChatMessage("lost"));
+        assertTrue(this.errors.getFirst().contains("not authorised"));
+        verify(this.client, never()).sendMessage(any(), any());
     }
 
     @Test
     void sendFailureIsNotEchoedAsSuccess() {
-        start();
-        doThrow(new IllegalStateException("offline")).when(client).sendMessage("streamer", "lost");
-        assertFalse(bot.sendChatMessage("lost"));
-        assertTrue(messages.isEmpty());
-        assertTrue(errors.getFirst().contains("Could not send"));
+        this.start();
+        doThrow(new IllegalStateException("offline"))
+                .when(this.client)
+                .sendMessage("streamer", "lost");
+        assertFalse(this.bot.sendChatMessage("lost"));
+        assertTrue(this.messages.isEmpty());
+        assertTrue(this.errors.getFirst().contains("Could not send"));
     }
 
     @Test
     void expiredLoginStopsSendingAndIsReportedOnce() {
-        start();
-        loginValid.set(Optional.of(false));
-        bot.checkLogin();
-        bot.checkLogin();
-        assertEquals(List.of("login expired"), sessionEvents);
-        assertFalse(bot.sendChatMessage("lost"));
-        verify(client, never()).sendMessage("streamer", "lost");
-        assertTrue(messages.isEmpty());
-        assertEquals(List.of(Bot.NOT_CONNECTED), errors);
+        this.start();
+        this.loginValid.set(Optional.of(false));
+        this.bot.checkLogin();
+        this.bot.checkLogin();
+        assertEquals(List.of("login expired"), this.sessionEvents);
+        assertFalse(this.bot.sendChatMessage("lost"));
+        verify(this.client, never()).sendMessage("streamer", "lost");
+        assertTrue(this.messages.isEmpty());
+        assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
     }
 
     @Test
     void reconnectChecksTheLoginBeforeSendingAgain() {
-        start();
-        loginValid.set(Optional.of(false));
-        fire(
+        this.start();
+        this.loginValid.set(Optional.of(false));
+        this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
                         WebsocketConnectionState.CONNECTING,
                         WebsocketConnectionState.CONNECTED,
-                        client));
-        runQueuedTasks();
-        assertEquals(List.of("login expired"), sessionEvents);
-        assertFalse(bot.sendChatMessage("anonymous"));
-        verify(client, never()).sendMessage("streamer", "anonymous");
+                        this.client));
+        this.runQueuedTasks();
+        assertEquals(List.of("login expired"), this.sessionEvents);
+        assertFalse(this.bot.sendChatMessage("anonymous"));
+        verify(this.client, never()).sendMessage("streamer", "anonymous");
     }
 
     @Test
     void loginThatTwitchCannotCheckKeepsChatUsable() {
-        start();
-        loginValid.set(Optional.empty());
-        fire(
+        this.start();
+        this.loginValid.set(Optional.empty());
+        this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
                         WebsocketConnectionState.CONNECTING,
                         WebsocketConnectionState.CONNECTED,
-                        client));
-        runQueuedTasks();
-        assertTrue(sessionEvents.isEmpty());
-        assertTrue(renewals.isEmpty(), "a login Twitch cannot check must not be renewed");
-        assertTrue(bot.sendChatMessage("hello"));
-        loginValid.set(Optional.of(false));
-        bot.checkLogin();
-        assertEquals(List.of("login expired"), sessionEvents);
+                        this.client));
+        this.runQueuedTasks();
+        assertTrue(this.sessionEvents.isEmpty());
+        assertTrue(this.renewals.isEmpty(), "a login Twitch cannot check must not be renewed");
+        assertTrue(this.bot.sendChatMessage("hello"));
+        this.loginValid.set(Optional.of(false));
+        this.bot.checkLogin();
+        assertEquals(List.of("login expired"), this.sessionEvents);
     }
 
     @Test
     void expiredLoginIsRenewedAndSendingContinues() {
-        OAuth2Credential login = liveLogin("expired", "refresh-one");
-        startWith(login);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
-        bot.checkLogin();
-        assertEquals(List.of(login), renewals);
-        assertTrue(sessionEvents.isEmpty());
+        final OAuth2Credential login = liveLogin("expired", "refresh-one");
+        this.startWith(login);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
+        this.bot.checkLogin();
+        assertEquals(List.of(login), this.renewals);
+        assertTrue(this.sessionEvents.isEmpty());
         assertEquals("fresh", login.getAccessToken());
         assertEquals("refresh-two", login.getRefreshToken());
-        assertTrue(bot.sendChatMessage("hello"));
-        assertTrue(errors.isEmpty());
+        assertTrue(this.bot.sendChatMessage("hello"));
+        assertTrue(this.errors.isEmpty());
     }
 
     @Test
     void failedRenewalFallsBackToANewLoginLink() {
-        OAuth2Credential login = liveLogin("expired", "refresh-spent");
-        startWith(login);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.REFUSED);
-        bot.checkLogin();
-        bot.checkLogin();
-        assertEquals(List.of("login expired"), sessionEvents);
+        final OAuth2Credential login = liveLogin("expired", "refresh-spent");
+        this.startWith(login);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.REFUSED);
+        this.bot.checkLogin();
+        this.bot.checkLogin();
+        assertEquals(List.of("login expired"), this.sessionEvents);
         assertEquals("expired", login.getAccessToken());
-        assertFalse(bot.sendChatMessage("lost"));
-        verify(client, never()).sendMessage("streamer", "lost");
-        verify(client, never()).reconnect();
-        assertEquals(List.of(Bot.NOT_CONNECTED), errors);
+        assertFalse(this.bot.sendChatMessage("lost"));
+        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).reconnect();
+        assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
     }
 
     @Test
     void renewedLoginReconnectsTheAnonymousSession() {
-        OAuth2Credential login = liveLogin("expired", "refresh-one");
-        startWith(login);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
+        final OAuth2Credential login = liveLogin("expired", "refresh-one");
+        this.startWith(login);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
         // twitch4j has just reconnected, which is when it drops to anonymous if the token expired.
-        fire(
+        this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
                         WebsocketConnectionState.CONNECTING,
                         WebsocketConnectionState.CONNECTED,
-                        client));
-        runQueuedTasks();
+                        this.client));
+        this.runQueuedTasks();
         assertEquals("fresh", login.getAccessToken());
-        verify(client).reconnect();
-        assertTrue(bot.sendChatMessage("hello"));
+        verify(this.client).reconnect();
+        assertTrue(this.bot.sendChatMessage("hello"));
     }
 
     @Test
     void renewalDuringAConnectReconnectsWhenThatConnectFinishes() {
-        OAuth2Credential login = liveLogin("expired", "refresh-one");
-        startWith(login);
+        final OAuth2Credential login = liveLogin("expired", "refresh-one");
+        this.startWith(login);
         // twitch4j reads the credential and picks login or anonymous inside onConnected, while
         // the state is still CONNECTING (WebsocketConnection.java:54-55).
-        when(client.getState()).thenReturn(WebsocketConnectionState.CONNECTING);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
-        bot.checkLogin();
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTING);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
+        this.bot.checkLogin();
         assertEquals("fresh", login.getAccessToken());
-        verify(client, never()).reconnect();
+        verify(this.client, never()).reconnect();
         // That connect finished and went anonymous, and the fresh token validates, so only the
         // renewal that waited for the connect can still reconnect the chat.
-        loginValid.set(Optional.of(true));
-        when(client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
-        fire(
+        this.loginValid.set(Optional.of(true));
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
                         WebsocketConnectionState.CONNECTING,
                         WebsocketConnectionState.CONNECTED,
-                        client));
-        runQueuedTasks();
-        verify(client).reconnect();
+                        this.client));
+        this.runQueuedTasks();
+        verify(this.client).reconnect();
     }
 
     @Test
     void renewalWithoutAConnectionLeavesReconnectingToTheLibrary() {
-        OAuth2Credential login = liveLogin("expired", "refresh-one");
-        startWith(login);
-        when(client.getState()).thenReturn(WebsocketConnectionState.RECONNECTING);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
-        bot.checkLogin();
+        final OAuth2Credential login = liveLogin("expired", "refresh-one");
+        this.startWith(login);
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.RECONNECTING);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
+        this.bot.checkLogin();
         assertEquals("fresh", login.getAccessToken());
-        verify(client, never()).reconnect();
+        verify(this.client, never()).reconnect();
     }
 
     @Test
     void renewalTwitchCannotAnswerKeepsTheLoginForTheNextCheck() {
-        OAuth2Credential login = liveLogin("expired", "refresh-one");
-        startWith(login);
-        loginValid.set(Optional.of(false));
-        renewalAnswer.set(Renewal.UNKNOWN);
-        bot.checkLogin();
-        assertTrue(sessionEvents.isEmpty(), "a 429 or a 5xx must not ask for a new login");
-        verify(client, never()).reconnect();
-        assertFalse(bot.sendChatMessage("lost"));
-        verify(client, never()).sendMessage("streamer", "lost");
+        final OAuth2Credential login = liveLogin("expired", "refresh-one");
+        this.startWith(login);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.UNKNOWN);
+        this.bot.checkLogin();
+        assertTrue(this.sessionEvents.isEmpty(), "a 429 or a 5xx must not ask for a new login");
+        verify(this.client, never()).reconnect();
+        assertFalse(this.bot.sendChatMessage("lost"));
+        verify(this.client, never()).sendMessage("streamer", "lost");
         assertEquals("expired", login.getAccessToken());
-        renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
-        bot.checkLogin();
+        this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
+        this.bot.checkLogin();
         assertEquals("fresh", login.getAccessToken());
-        assertTrue(bot.sendChatMessage("hello"));
-        assertTrue(sessionEvents.isEmpty());
+        assertTrue(this.bot.sendChatMessage("hello"));
+        assertTrue(this.sessionEvents.isEmpty());
     }
 
     @Test
     void onlyOneRenewalRunsAtATime() throws Exception {
-        AtomicInteger calls = new AtomicInteger();
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        Bot renewingBot =
+        final AtomicInteger calls = new AtomicInteger();
+        final CountDownLatch entered = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final Bot renewingBot =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
-                        (token, backoff) -> client,
+                        (token, backoff) -> this.client,
                         token -> Optional.of(false),
                         token -> {
                             calls.incrementAndGet();
@@ -403,63 +407,63 @@ class BotTest {
                             awaitUninterruptibly(release);
                             return Renewal.renewed(liveLogin("fresh", "refresh-two"));
                         },
-                        (sender, message) -> messages.add(sender + ": " + message),
-                        errors::add);
+                        (sender, message) -> this.messages.add(sender + ": " + message),
+                        this.errors::add);
         renewingBot.start(
                 liveLogin("expired", "refresh-one"),
                 () -> {},
-                () -> sessionEvents.add("login expired"));
-        when(client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
-        when(client.isChannelJoined("streamer")).thenReturn(true);
-        when(client.sendMessage(any(), any())).thenReturn(true);
+                () -> this.sessionEvents.add("login expired"));
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        when(this.client.isChannelJoined("streamer")).thenReturn(true);
+        when(this.client.sendMessage(any(), any())).thenReturn(true);
         assertTrue(entered.await(2, TimeUnit.SECONDS), "the start-up check must renew the login");
         renewingBot.checkLogin();
         assertEquals(1, calls.get(), "a second check must not spend the refresh token again");
         release.countDown();
-        runQueuedTasks();
+        this.runQueuedTasks();
         assertEquals(1, calls.get());
-        assertTrue(sessionEvents.isEmpty());
+        assertTrue(this.sessionEvents.isEmpty());
         assertTrue(renewingBot.sendChatMessage("hello"));
         renewingBot.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
     }
 
     @Test
     void loginIsCheckedEveryHour() {
-        start();
-        List<RunnableScheduledFuture<?>> periodic = new ArrayList<>();
-        for (Runnable task : executor.getQueue()) {
+        this.start();
+        final List<RunnableScheduledFuture<?>> periodic = new ArrayList<>();
+        for (Runnable task : this.executor.getQueue()) {
             if (task instanceof RunnableScheduledFuture<?> future && future.isPeriodic()) {
                 periodic.add(future);
             }
         }
         assertEquals(1, periodic.size());
-        long delay = periodic.getFirst().getDelay(TimeUnit.MINUTES);
+        final long delay = periodic.getFirst().getDelay(TimeUnit.MINUTES);
         assertTrue(delay > 58 && delay <= 60, "first check in " + delay + " minutes");
         assertEquals(Duration.ofHours(1), Bot.LOGIN_CHECK_PERIOD);
     }
 
     @Test
     void connectingClientDoesNotBlockSendingOrClosing() throws Exception {
-        CountDownLatch connecting = new CountDownLatch(1);
-        CountDownLatch connected = new CountDownLatch(1);
-        Bot slow =
+        final CountDownLatch connecting = new CountDownLatch(1);
+        final CountDownLatch connected = new CountDownLatch(1);
+        final Bot slow =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (token, backoff) -> {
                             connecting.countDown();
                             awaitUninterruptibly(connected);
-                            return client;
+                            return this.client;
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        Thread starter =
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        final Thread starter =
                 Thread.ofPlatform()
                         .daemon(true)
-                        .start(() -> slow.start(token(), () -> {}, () -> {}));
+                        .start(() -> slow.start(this.token(), () -> {}, () -> {}));
         assertTrue(connecting.await(2, TimeUnit.SECONDS));
         assertTimeoutPreemptively(
                 Duration.ofSeconds(1),
@@ -467,76 +471,76 @@ class BotTest {
                     assertFalse(slow.sendChatMessage("early"));
                     slow.close();
                 });
-        assertFalse(executor.isShutdown());
+        assertFalse(this.executor.isShutdown());
         connected.countDown();
         starter.join(2000);
-        verify(client).close();
-        verify(client, never()).joinChannel(any());
-        assertTrue(executor.isShutdown());
+        verify(this.client).close();
+        verify(this.client, never()).joinChannel(any());
+        assertTrue(this.executor.isShutdown());
     }
 
     @Test
     void connectionThatGivesUpWhileConnectingIsReportedOnce() {
-        Bot giving =
+        final Bot giving =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (token, strategy) -> {
                             for (int attempt = 0; attempt < Bot.CONNECTION_RETRIES; attempt++) {
                                 assertTrue(strategy.get() >= 0);
                             }
                             assertEquals(Bot.CONNECTION_RETRIES, strategy.getFailures());
-                            runQueuedTasks();
-                            assertTrue(sessionEvents.isEmpty());
+                            this.runQueuedTasks();
+                            assertTrue(this.sessionEvents.isEmpty());
                             assertTrue(strategy.get() < 0);
                             strategy.reset();
                             assertEquals(0, strategy.getFailures());
                             for (int attempt = 0; attempt <= Bot.CONNECTION_RETRIES; attempt++) {
                                 strategy.get();
                             }
-                            return client;
+                            return this.client;
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        giving.start(token(), () -> sessionEvents.add("connection lost"), () -> {});
-        runQueuedTasks();
-        assertEquals(List.of("connection lost"), sessionEvents);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        giving.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
+        this.runQueuedTasks();
+        assertEquals(List.of("connection lost"), this.sessionEvents);
         giving.close();
     }
 
     @Test
     void establishedSessionKeepsReconnecting() {
-        AtomicReference<IBackoffStrategy> backoff = new AtomicReference<>();
-        Bot reconnecting =
+        final AtomicReference<IBackoffStrategy> backoff = new AtomicReference<>();
+        final Bot reconnecting =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (token, strategy) -> {
                             backoff.set(strategy);
-                            return client;
+                            return this.client;
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        reconnecting.start(token(), () -> sessionEvents.add("connection lost"), () -> {});
-        IBackoffStrategy strategy = backoff.get();
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        reconnecting.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
+        final IBackoffStrategy strategy = backoff.get();
         for (int attempt = 0; attempt <= 2 * Bot.CONNECTION_RETRIES; attempt++) {
             assertTrue(strategy.get() >= 0, "attempt " + attempt);
         }
-        runQueuedTasks();
-        assertTrue(sessionEvents.isEmpty());
+        this.runQueuedTasks();
+        assertTrue(this.sessionEvents.isEmpty());
         reconnecting.close();
     }
 
     @Test
     void buildFailureAfterCloseStopsTheExecutor() {
-        AtomicReference<Bot> building = new AtomicReference<>();
-        Bot failing =
+        final AtomicReference<Bot> building = new AtomicReference<>();
+        final Bot failing =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (token, backoff) -> {
                             building.get().close();
@@ -544,35 +548,37 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
         building.set(failing);
-        assertThrows(IllegalStateException.class, () -> failing.start(token(), () -> {}, () -> {}));
-        assertTrue(executor.isShutdown());
+        assertThrows(
+                IllegalStateException.class, () -> failing.start(this.token(), () -> {}, () -> {}));
+        assertTrue(this.executor.isShutdown());
     }
 
     @Test
     void buildFailureWithoutCloseLeavesClosingToTheSession() throws Exception {
-        Bot failing =
+        final Bot failing =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (token, backoff) -> {
                             throw new IllegalStateException("offline");
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        assertThrows(IllegalStateException.class, () -> failing.start(token(), () -> {}, () -> {}));
-        assertFalse(executor.isShutdown());
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        assertThrows(
+                IllegalStateException.class, () -> failing.start(this.token(), () -> {}, () -> {}));
+        assertFalse(this.executor.isShutdown());
         failing.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
     }
 
     @Test
     void connectionThreadsDoNotKeepTheGameRunning() throws Exception {
-        ScheduledThreadPoolExecutor botExecutor = Bot.newExecutor();
+        final ScheduledThreadPoolExecutor botExecutor = Bot.newExecutor();
         try {
             assertTrue(botExecutor.submit(() -> Thread.currentThread().isDaemon()).get());
             assertTrue(botExecutor.getRemoveOnCancelPolicy());
@@ -583,124 +589,125 @@ class BotTest {
 
     @Test
     void deviceFlowResultIsPassedOn() {
-        DeviceFlowController controller = mock(DeviceFlowController.class);
-        DeviceAuthorization request = mock(DeviceAuthorization.class);
+        final DeviceFlowController controller = mock(DeviceFlowController.class);
+        final DeviceAuthorization request = mock(DeviceAuthorization.class);
         when(request.getCompleteUri()).thenReturn("https://id.twitch.tv/activate?code=test");
-        AtomicReference<Consumer<DeviceTokenResponse>> response = new AtomicReference<>();
+        final AtomicReference<Consumer<DeviceTokenResponse>> response = new AtomicReference<>();
         when(controller.startOAuth2DeviceAuthorizationGrantType(any(), any(), any()))
                 .thenAnswer(
                         invocation -> {
                             response.set(invocation.getArgument(2));
                             return request;
                         });
-        Bot controlled =
+        final Bot controlled =
                 new Bot(
-                        executor,
+                        this.executor,
                         controller,
-                        (token, backoff) -> client,
+                        (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        OAuth2Credential token = token();
-        controlled.authorize(credential -> messages.add(credential.getUserName()), errors::add);
-        DeviceTokenResponse approved = mock(DeviceTokenResponse.class);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        final OAuth2Credential token = this.token();
+        controlled.authorize(
+                credential -> this.messages.add(credential.getUserName()), this.errors::add);
+        final DeviceTokenResponse approved = mock(DeviceTokenResponse.class);
         when(approved.getCredential()).thenReturn(token);
         response.get().accept(approved);
         response.get().accept(mock(DeviceTokenResponse.class));
-        assertEquals(List.of("streamer"), messages);
+        assertEquals(List.of("streamer"), this.messages);
         assertEquals(
                 List.of("Twitch authorisation failed. Use /regenerateauthurl to try again."),
-                errors);
+                this.errors);
         controlled.close();
     }
 
     @Test
     void closingStopsExecutorAndIgnoresLateMessages() throws Exception {
-        start();
-        bot.close();
-        bot.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
-        verify(client).close();
-        bot.receiveMessage("viewer", "late");
-        assertTrue(messages.isEmpty());
-        assertFalse(bot.sendChatMessage("late"));
+        this.start();
+        this.bot.close();
+        this.bot.close();
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
+        verify(this.client).close();
+        this.bot.receiveMessage("viewer", "late");
+        assertTrue(this.messages.isEmpty());
+        assertFalse(this.bot.sendChatMessage("late"));
     }
 
     @Test
     void cancelledDeviceFlowAcceptsTheLibraryNullResponse() {
-        DeviceFlowController controller = mock(DeviceFlowController.class);
-        DeviceAuthorization request = mock(DeviceAuthorization.class);
+        final DeviceFlowController controller = mock(DeviceFlowController.class);
+        final DeviceAuthorization request = mock(DeviceAuthorization.class);
         when(request.getCompleteUri()).thenReturn("https://id.twitch.tv/activate?code=test");
-        AtomicReference<Consumer<DeviceTokenResponse>> response = new AtomicReference<>();
+        final AtomicReference<Consumer<DeviceTokenResponse>> response = new AtomicReference<>();
         when(controller.startOAuth2DeviceAuthorizationGrantType(any(), any(), any()))
                 .thenAnswer(
                         invocation -> {
                             response.set(invocation.getArgument(2));
                             return request;
                         });
-        Bot controlled =
+        final Bot controlled =
                 new Bot(
-                        executor,
+                        this.executor,
                         controller,
-                        (token, backoff) -> client,
+                        (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
         assertEquals(
                 URI.create(request.getCompleteUri()),
-                controlled.authorize(token -> messages.add("authorized"), errors::add));
+                controlled.authorize(token -> this.messages.add("authorized"), this.errors::add));
         controlled.close();
         response.get().accept(null);
-        assertTrue(messages.isEmpty());
-        assertTrue(errors.isEmpty());
+        assertTrue(this.messages.isEmpty());
+        assertTrue(this.errors.isEmpty());
     }
 
     @Test
     void closeReleasesMonitorBeforeWaitingForTransportCallbacks() throws Exception {
-        start();
+        this.start();
         doAnswer(
                         invocation -> {
-                            FutureTask<Void> callback =
+                            final FutureTask<Void> callback =
                                     new FutureTask<>(
                                             () -> {
-                                                bot.receiveMessage("viewer", "late");
+                                                this.bot.receiveMessage("viewer", "late");
                                                 return null;
                                             });
                             Thread.ofPlatform().daemon(true).start(callback);
                             callback.get(2, TimeUnit.SECONDS);
                             return null;
                         })
-                .when(client)
+                .when(this.client)
                 .close();
-        bot.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
-        assertTrue(messages.isEmpty());
+        this.bot.close();
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
+        assertTrue(this.messages.isEmpty());
     }
 
     @Test
     void transportCloseFailureIsReportedAndStillStopsTheExecutor() throws Exception {
-        start();
-        doThrow(new IllegalStateException("close failed")).when(client).close();
-        bot.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
-        assertEquals(List.of(Bot.CLOSE_FAILED), errors);
+        this.start();
+        doThrow(new IllegalStateException("close failed")).when(this.client).close();
+        this.bot.close();
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
+        assertEquals(List.of(Bot.CLOSE_FAILED), this.errors);
     }
 
     @Test
     void closeDuringAReconnectReturnsAtOnce() throws Exception {
-        ScheduledThreadPoolExecutor botExecutor = Bot.newExecutor();
-        CountDownLatch drop = new CountDownLatch(1);
-        CountDownLatch reconnecting = new CountDownLatch(1);
-        ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
+        final ScheduledThreadPoolExecutor botExecutor = Bot.newExecutor();
+        final CountDownLatch drop = new CountDownLatch(1);
+        final CountDownLatch reconnecting = new CountDownLatch(1);
+        final ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
         Thread.ofPlatform().daemon(true).start(() -> acceptOnceThenDrop(server, drop));
-        Bot real =
+        final Bot real =
                 new Bot(
                         botExecutor,
                         null,
                         (token, backoff) -> {
-                            TwitchChat chat =
+                            final TwitchChat chat =
                                     TwitchChatBuilder.builder()
                                             .withBaseUrl("ws://127.0.0.1:" + server.getLocalPort())
                                             .withScheduledThreadPoolExecutor(botExecutor)
@@ -719,29 +726,29 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
-        real.start(token(), () -> sessionEvents.add("connection lost"), () -> {});
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
+        real.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
         drop.countDown();
         assertTrue(reconnecting.await(30, TimeUnit.SECONDS));
-        long started = System.nanoTime();
+        final long started = System.nanoTime();
         real.close();
-        long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        final long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
         System.out.println(
                 "Bot.close during a twitch4j reconnect returned after " + millis + " ms");
         assertTrue(millis < 200, "Bot.close took " + millis + " ms");
         assertTrue(botExecutor.awaitTermination(30, TimeUnit.SECONDS));
-        assertTrue(sessionEvents.isEmpty());
-        assertTrue(errors.isEmpty());
+        assertTrue(this.sessionEvents.isEmpty());
+        assertTrue(this.errors.isEmpty());
     }
 
     // Answers one WebSocket handshake (RFC 6455 section 4.2.2), refuses every later connection and
     // drops the open one on request, which starts twitch4j's reconnect loop.
-    private static void acceptOnceThenDrop(ServerSocket server, CountDownLatch drop) {
+    private static void acceptOnceThenDrop(final ServerSocket server, final CountDownLatch drop) {
         try (server;
                 Socket socket = server.accept()) {
             server.close();
-            BufferedReader request =
+            final BufferedReader request =
                     new BufferedReader(
                             new InputStreamReader(
                                     socket.getInputStream(), StandardCharsets.ISO_8859_1));
@@ -753,7 +760,7 @@ class BotTest {
                     key = line.substring(18).trim();
                 }
             }
-            byte[] digest =
+            final byte[] digest =
                     MessageDigest.getInstance("SHA-1")
                             .digest(
                                     (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
@@ -776,84 +783,84 @@ class BotTest {
 
     @Test
     void newSessionSendsWhileThePreviousOneIsStillClosing() throws Exception {
-        start();
-        CountDownLatch closing = new CountDownLatch(1);
+        this.start();
+        final CountDownLatch closing = new CountDownLatch(1);
         doAnswer(
                         invocation -> {
                             awaitUninterruptibly(closing);
                             return null;
                         })
-                .when(client)
+                .when(this.client)
                 .close();
-        assertTimeoutPreemptively(Duration.ofMillis(200), bot::close);
-        TwitchChat nextClient = mock(TwitchChat.class, RETURNS_DEEP_STUBS);
+        assertTimeoutPreemptively(Duration.ofMillis(200), this.bot::close);
+        final TwitchChat nextClient = mock(TwitchChat.class, RETURNS_DEEP_STUBS);
         when(nextClient.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         when(nextClient.isChannelJoined("streamer")).thenReturn(true);
         when(nextClient.sendMessage(any(), any())).thenReturn(true);
         // One thread runs the start-up login check before the empty task below.
-        ScheduledThreadPoolExecutor nextExecutor = new ScheduledThreadPoolExecutor(1);
-        Bot next =
+        final ScheduledThreadPoolExecutor nextExecutor = new ScheduledThreadPoolExecutor(1);
+        final Bot next =
                 new Bot(
                         nextExecutor,
                         null,
                         (token, backoff) -> nextClient,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(sender + ": " + message),
-                        errors::add);
-        next.start(token(), () -> {}, () -> {});
+                        (sender, message) -> this.messages.add(sender + ": " + message),
+                        this.errors::add);
+        next.start(this.token(), () -> {}, () -> {});
         nextExecutor.submit(() -> {}).get(2, TimeUnit.SECONDS);
         assertTrue(next.sendChatMessage("hello"));
-        assertFalse(bot.sendChatMessage("twice"));
-        bot.receiveMessage("viewer", "shown twice");
-        verify(client, never()).sendMessage(any(), any());
-        assertEquals(List.of("streamer: hello"), messages);
+        assertFalse(this.bot.sendChatMessage("twice"));
+        this.bot.receiveMessage("viewer", "shown twice");
+        verify(this.client, never()).sendMessage(any(), any());
+        assertEquals(List.of("streamer: hello"), this.messages);
         closing.countDown();
-        verify(client, timeout(2000)).close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
+        verify(this.client, timeout(2000)).close();
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
         next.close();
         assertTrue(nextExecutor.awaitTermination(2, TimeUnit.SECONDS));
     }
 
     @Test
     void readsAccountNameAfterClientConstructionEnrichesCredential() {
-        OAuth2Credential token = mock(OAuth2Credential.class);
-        Bot controlled =
+        final OAuth2Credential token = mock(OAuth2Credential.class);
+        final Bot controlled =
                 new Bot(
-                        executor,
+                        this.executor,
                         null,
                         (credential, backoff) -> {
                             when(credential.getUserName()).thenReturn("streamer");
-                            return client;
+                            return this.client;
                         },
                         credential -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
         controlled.start(token, () -> {}, () -> {});
-        verify(client).joinChannel("streamer");
+        verify(this.client).joinChannel("streamer");
         controlled.close();
     }
 
     @Test
     void controllerCloseFailureIsReportedAndStillStopsTheExecutor() throws Exception {
-        DeviceFlowController controller = mock(DeviceFlowController.class);
-        Bot controlled =
+        final DeviceFlowController controller = mock(DeviceFlowController.class);
+        final Bot controlled =
                 new Bot(
-                        executor,
+                        this.executor,
                         controller,
-                        (token, backoff) -> client,
+                        (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> messages.add(message),
-                        errors::add);
+                        (sender, message) -> this.messages.add(message),
+                        this.errors::add);
         doThrow(new IllegalStateException("controller close failed")).when(controller).close();
         controlled.close();
-        assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS));
-        assertEquals(List.of(Bot.CLOSE_FAILED), errors);
+        assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
+        assertEquals(List.of(Bot.CLOSE_FAILED), this.errors);
     }
 
-    private static void awaitUninterruptibly(CountDownLatch latch) {
+    private static void awaitUninterruptibly(final CountDownLatch latch) {
         boolean interrupted = false;
         while (true) {
             try {

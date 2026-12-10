@@ -25,7 +25,7 @@ public final class SimpleTwitchChatNeoForge {
         NeoForge.EVENT_BUS.addListener(this::onClientStopping);
     }
 
-    private void registerCommands(RegisterClientCommandsEvent event) {
+    private void registerCommands(final RegisterClientCommandsEvent event) {
         event.getDispatcher()
                 .register(
                         Commands.literal("regenerateauthurl")
@@ -33,7 +33,7 @@ public final class SimpleTwitchChatNeoForge {
                                         context ->
                                                 RegenerateAuthUrlCommand.execute(
                                                         Minecraft.getInstance().player)));
-        LiteralCommandNode<CommandSourceStack> twitchchat =
+        final LiteralCommandNode<CommandSourceStack> twitchchat =
                 event.getDispatcher()
                         .register(
                                 Commands.literal("twitchchat")
@@ -64,11 +64,11 @@ public final class SimpleTwitchChatNeoForge {
                                 .redirect(twitchchat));
     }
 
-    private void onPlayerLogin(ClientPlayerNetworkEvent.LoggingIn event) {
+    private void onPlayerLogin(final ClientPlayerNetworkEvent.LoggingIn event) {
         InstalledChatbot.onJoin();
     }
 
-    private void onClientStopping(ClientStoppingEvent event) {
+    private void onClientStopping(final ClientStoppingEvent event) {
         SimpleTwitchChat.LOGGER.info("NeoForge client stopping: closing Twitch chat.");
         InstalledChatbot.close();
     }

@@ -18,10 +18,10 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
     private static final String LEAK_PROBE = "must-not-reach-minecraft-chat";
 
     @Override
-    public void runTest(ClientGameTestContext context) {
+    public void runTest(final ClientGameTestContext context) {
         assertBundledChatLibrariesLoad();
         InstalledChatbot.close();
-        Properties serverProperties = ClientGameTestServers.flatServerProperties();
+        final Properties serverProperties = ClientGameTestServers.flatServerProperties();
 
         ClientGameTestServers.withDedicatedServer(
                 context,
@@ -61,9 +61,9 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
     // against a closed local port without retries, which loads the chat, websocket and
     // rate-limit classes from the bundled twitch4j libraries.
     private static void assertBundledChatLibrariesLoad() {
-        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1);
         try {
-            TwitchChat chat =
+            final TwitchChat chat =
                     TwitchChatBuilder.builder()
                             .withBaseUrl("ws://127.0.0.1:1")
                             .withScheduledThreadPoolExecutor(executor)
@@ -76,10 +76,10 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
         }
     }
 
-    private static void assertCommandNames(ClientGameTestContext context) {
+    private static void assertCommandNames(final ClientGameTestContext context) {
         context.runOnClient(
                 client -> {
-                    var root = client.getConnection().getCommands().getRoot();
+                    final var root = client.getConnection().getCommands().getRoot();
                     for (String name : List.of("twitchchat", "twc")) {
                         if (root.getChild(name) == null) {
                             throw new AssertionError(
@@ -95,7 +95,9 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
     }
 
     private static void toggleDefaultChat(
-            ClientGameTestContext context, boolean expectedTwitchDefault, String command) {
+            final ClientGameTestContext context,
+            final boolean expectedTwitchDefault,
+            final String command) {
         ClientGameTestCommands.runCommand(context, command);
         context.runOnClient(
                 client -> {
@@ -113,7 +115,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
                         + " chat by default.");
     }
 
-    private static void assertUnauthorizedDelivery(ClientGameTestContext context) {
+    private static void assertUnauthorizedDelivery(final ClientGameTestContext context) {
         ClientGameTestCommands.clearChat(context);
         ClientGameTestCommands.runCommand(context, "twc explicit-test-message");
         ClientGameTestCommands.awaitChat(context, NOT_AUTHORISED);

@@ -22,7 +22,7 @@ public final class FabricModCommands {
                                             context ->
                                                     RegenerateAuthUrlCommand.execute(
                                                             context.getSource().getPlayer())));
-                    LiteralCommandNode<FabricClientCommandSource> twitchchat =
+                    final LiteralCommandNode<FabricClientCommandSource> twitchchat =
                             dispatcher.register(
                                     literal("twitchchat")
                                             .executes(

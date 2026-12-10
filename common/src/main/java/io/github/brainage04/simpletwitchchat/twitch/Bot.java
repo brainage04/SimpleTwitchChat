@@ -69,47 +69,50 @@ public class Bot {
     }
 
     Bot(
-            ScheduledThreadPoolExecutor executor,
-            DeviceFlowController controller,
-            BiFunction<OAuth2Credential, IBackoffStrategy, TwitchChat> clientFactory,
-            Function<OAuth2Credential, Optional<Boolean>> loginCheck,
-            Function<OAuth2Credential, Renewal> renewal,
-            BiConsumer<String, String> messages,
-            Consumer<String> errors) {
+            final ScheduledThreadPoolExecutor executor,
+            final DeviceFlowController controller,
+            final BiFunction<OAuth2Credential, IBackoffStrategy, TwitchChat> clientFactory,
+            final Function<OAuth2Credential, Optional<Boolean>> loginCheck,
+            final Function<OAuth2Credential, Renewal> renewal,
+            final BiConsumer<String, String> messages,
+            final Consumer<String> errors) {
         this.executor = executor;
         this.messages = messages;
         this.errors = errors;
-        identityProvider = new TwitchLogin(CLIENT_ID, TwitchIdentityProvider.OFFICIAL_BASE_URL);
+        this.identityProvider =
+                new TwitchLogin(CLIENT_ID, TwitchIdentityProvider.OFFICIAL_BASE_URL);
         this.controller = controller != null ? controller : new DeviceFlowController(executor, 0);
-        credentialManager =
+        this.credentialManager =
                 CredentialManagerBuilder.builder()
                         .withAuthenticationController(this.controller)
                         .build();
-        credentialManager.registerIdentityProvider(identityProvider);
+        this.credentialManager.registerIdentityProvider(this.identityProvider);
         this.clientFactory = clientFactory != null ? clientFactory : this::createClient;
-        this.loginCheck = loginCheck != null ? loginCheck : identityProvider::isCredentialValid;
-        this.renewal = renewal != null ? renewal : identityProvider::renew;
+        this.loginCheck =
+                loginCheck != null ? loginCheck : this.identityProvider::isCredentialValid;
+        this.renewal = renewal != null ? renewal : this.identityProvider::renew;
     }
 
     // Daemon threads: a connection attempt that is still retrying must not keep the game process
     // alive after quitting, where the post-main watchdog would end it with a crash report
     // (Main.java:290).
     static ScheduledThreadPoolExecutor newExecutor() {
-        ScheduledThreadPoolExecutor executor =
+        final ScheduledThreadPoolExecutor executor =
                 new ScheduledThreadPoolExecutor(
                         2, Thread.ofPlatform().name("t4j-bot-", 0).daemon(true).factory());
         executor.setRemoveOnCancelPolicy(true);
         return executor;
     }
 
-    void executeAuthorization(Runnable task) {
-        executor.execute(task);
+    void executeAuthorization(final Runnable task) {
+        this.executor.execute(task);
     }
 
-    public URI authorize(Consumer<OAuth2Credential> authorized, Consumer<String> failed) {
-        var request =
-                controller.startOAuth2DeviceAuthorizationGrantType(
-                        identityProvider,
+    public URI authorize(
+            final Consumer<OAuth2Credential> authorized, final Consumer<String> failed) {
+        final var request =
+                this.controller.startOAuth2DeviceAuthorizationGrantType(
+                        this.identityProvider,
                         List.of(TwitchScopes.CHAT_READ, TwitchScopes.CHAT_EDIT),
                         response -> {
                             // CredentialManager uses null to report a cancelled device flow.
@@ -126,11 +129,12 @@ public class Bot {
         return URI.create(request.getCompleteUri());
     }
 
-    private TwitchChat createClient(OAuth2Credential credential, IBackoffStrategy backoff) {
+    private TwitchChat createClient(
+            final OAuth2Credential credential, final IBackoffStrategy backoff) {
         return TwitchChatBuilder.builder()
                 .withClientId(CLIENT_ID)
-                .withScheduledThreadPoolExecutor(executor)
-                .withCredentialManager(credentialManager)
+                .withScheduledThreadPoolExecutor(this.executor)
+                .withCredentialManager(this.credentialManager)
                 .withChatAccount(credential)
                 .withConnectionBackoffStrategy(backoff)
                 .build();
@@ -140,159 +144,164 @@ public class Bot {
      * Connects to Twitch chat on the calling thread, which the connection attempts can block for
      * minutes, so callers must not be the client thread. The bot's monitor is not held meanwhile.
      */
-    public void start(OAuth2Credential credential, Runnable connectionLost, Runnable loginExpired) {
+    public void start(
+            final OAuth2Credential credential,
+            final Runnable connectionLost,
+            final Runnable loginExpired) {
         synchronized (this) {
-            if (closed) {
+            if (this.closed) {
                 return;
             }
-            building = true;
+            this.building = true;
             this.connectionLost = connectionLost;
             this.loginExpired = loginExpired;
         }
-        TwitchChat built;
-        ConnectionBackoff backoff = new ConnectionBackoff(this::connectionGaveUp);
+        final TwitchChat built;
+        final ConnectionBackoff backoff = new ConnectionBackoff(this::connectionGaveUp);
         try {
-            built = clientFactory.apply(credential, backoff);
+            built = this.clientFactory.apply(credential, backoff);
         } catch (RuntimeException exception) {
-            finishBuild();
+            this.finishBuild();
             throw exception;
         }
         // TwitchChat connects in its constructor (TwitchChat.java:237) and retries on this thread
         // until it connects or gives up (WebsocketConnection.connect sleeps and calls reconnect
         // inside its lock), so every later attempt reconnects a session that was established.
         backoff.firstConnectionDone();
-        if (!publish(built)) {
+        if (!this.publish(built)) {
             try {
                 built.close();
             } finally {
-                executor.shutdownNow();
+                this.executor.shutdownNow();
             }
             return;
         }
-        String account = credential.getUserName();
+        final String account = credential.getUserName();
         if (account == null || account.isBlank()) {
             throw new IllegalArgumentException("Twitch did not provide an account name.");
         }
-        var events = built.getEventManager();
+        final var events = built.getEventManager();
         events.onEvent(
                 ChannelMessageEvent.class,
-                event -> receiveMessage(event.getUser().getName(), event.getMessage()));
+                event -> this.receiveMessage(event.getUser().getName(), event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
         synchronized (this) {
-            if (closed) {
+            if (this.closed) {
                 return;
             }
-            username = account;
+            this.username = account;
             this.credential = credential;
-            executor.execute(this::checkLogin);
-            long period = LOGIN_CHECK_PERIOD.toMinutes();
-            executor.scheduleAtFixedRate(this::checkLogin, period, period, TimeUnit.MINUTES);
+            this.executor.execute(this::checkLogin);
+            final long period = LOGIN_CHECK_PERIOD.toMinutes();
+            this.executor.scheduleAtFixedRate(this::checkLogin, period, period, TimeUnit.MINUTES);
         }
         built.joinChannel(account);
     }
 
     private void finishBuild() {
-        boolean closedMeanwhile;
+        final boolean closedMeanwhile;
         synchronized (this) {
-            building = false;
-            closedMeanwhile = closed;
+            this.building = false;
+            closedMeanwhile = this.closed;
         }
         if (closedMeanwhile) {
-            executor.shutdownNow();
+            this.executor.shutdownNow();
         }
     }
 
-    private synchronized boolean publish(TwitchChat built) {
-        building = false;
-        if (closed) {
+    private synchronized boolean publish(final TwitchChat built) {
+        this.building = false;
+        if (this.closed) {
             return false;
         }
-        client = built;
+        this.client = built;
         return true;
     }
 
-    void receiveMessage(String sender, String message) {
-        if (!closed) {
-            messages.accept(plainText(sender), plainText(message));
+    void receiveMessage(final String sender, final String message) {
+        if (!this.closed) {
+            this.messages.accept(plainText(sender), plainText(message));
         }
     }
 
-    private void receiveNotice(ChannelNoticeEvent event) {
-        String channel;
+    private void receiveNotice(final ChannelNoticeEvent event) {
+        final String channel;
         synchronized (this) {
-            channel = username;
+            channel = this.username;
         }
-        if (!closed && channel != null && channel.equalsIgnoreCase(event.getChannel().getName())) {
-            errors.accept("Twitch: " + plainText(event.getMessage()));
+        if (!this.closed
+                && channel != null
+                && channel.equalsIgnoreCase(event.getChannel().getName())) {
+            this.errors.accept("Twitch: " + plainText(event.getMessage()));
         }
     }
 
-    private void connectionChanged(ChatConnectionStateEvent event) {
+    private void connectionChanged(final ChatConnectionStateEvent event) {
         if (event.getState() != WebsocketConnectionState.CONNECTED) {
             return;
         }
         synchronized (this) {
-            if (closed || credential == null) {
+            if (this.closed || this.credential == null) {
                 return;
             }
             // After failed reconnects twitch4j logs in anonymously when it finds the token
             // invalid (TwitchChat.java:351-354), so a connection says nothing about the login.
-            loginConfirmed = false;
-            executor.execute(this::checkLogin);
+            this.loginConfirmed = false;
+            this.executor.execute(this::checkLogin);
         }
     }
 
     void checkLogin() {
-        OAuth2Credential checked;
+        final OAuth2Credential checked;
         TwitchChat reconnecting = null;
         synchronized (this) {
-            if (closed || credential == null) {
+            if (this.closed || this.credential == null) {
                 return;
             }
-            checked = credential;
+            checked = this.credential;
             // A renewal that landed while a connection was being made cannot reconnect during it:
             // twitch4j sends the rest of that socket's handshake through the connection, which by
             // then carries the new one (TwitchChat.java:476-486, WebsocketConnection.java:305-311).
             // Its CONNECTED event lands here after the handshake, so the reconnect happens here.
-            if (renewedDuringConnect
-                    && client != null
-                    && client.getState() == WebsocketConnectionState.CONNECTED) {
-                renewedDuringConnect = false;
-                reconnecting = client;
+            if (this.renewedDuringConnect
+                    && this.client != null
+                    && this.client.getState() == WebsocketConnectionState.CONNECTED) {
+                this.renewedDuringConnect = false;
+                reconnecting = this.client;
             }
         }
         if (reconnecting != null) {
-            reconnectWithRenewedLogin(reconnecting);
+            this.reconnectWithRenewedLogin(reconnecting);
             return;
         }
         // Empty means Twitch could not be asked (TwitchLogin.isCredentialValid), so the next check
         // asks again.
-        if (loginCheck.apply(checked).orElse(true)) {
-            confirmLogin(checked);
+        if (this.loginCheck.apply(checked).orElse(true)) {
+            this.confirmLogin(checked);
             return;
         }
         // Each refresh spends the refresh token and returns a new one, so two threads renewing the
         // same login would break it:
         // https://dev.twitch.tv/docs/authentication/refresh-tokens/
-        if (!renewing.compareAndSet(false, true)) {
+        if (!this.renewing.compareAndSet(false, true)) {
             return;
         }
         try {
-            renewLogin(checked);
+            this.renewLogin(checked);
         } finally {
-            renewing.set(false);
+            this.renewing.set(false);
         }
     }
 
-    private synchronized void confirmLogin(OAuth2Credential checked) {
-        if (!closed && credential == checked) {
-            loginConfirmed = true;
+    private synchronized void confirmLogin(final OAuth2Credential checked) {
+        if (!this.closed && this.credential == checked) {
+            this.loginConfirmed = true;
         }
     }
 
     /** Renews the login once: a refusal asks for a new login, an unclear answer waits. */
-    private void renewLogin(OAuth2Credential checked) {
+    private void renewLogin(final OAuth2Credential checked) {
         Renewal renewal;
         try {
             renewal = this.renewal.apply(checked);
@@ -302,7 +311,7 @@ public class Bot {
         Runnable expired = null;
         TwitchChat reconnecting = null;
         synchronized (this) {
-            if (closed || credential != checked) {
+            if (this.closed || this.credential != checked) {
                 return;
             }
             switch (renewal.outcome()) {
@@ -312,30 +321,31 @@ public class Bot {
                     // reads the credential while the socket is still CONNECTING
                     // (WebsocketConnection.java:54-55), so a renewal that lands during a connect
                     // waits for that connect to finish before it reconnects the chat.
-                    WebsocketConnectionState state = client == null ? null : client.getState();
-                    renewedDuringConnect = state == WebsocketConnectionState.CONNECTING;
-                    loginConfirmed = !renewedDuringConnect;
+                    final WebsocketConnectionState state =
+                            this.client == null ? null : this.client.getState();
+                    this.renewedDuringConnect = state == WebsocketConnectionState.CONNECTING;
+                    this.loginConfirmed = !this.renewedDuringConnect;
                     if (state == WebsocketConnectionState.CONNECTED) {
-                        reconnecting = client;
+                        reconnecting = this.client;
                     }
                 }
                 case REFUSED -> {
-                    loginConfirmed = false;
-                    expired = loginExpired;
-                    loginExpired = null;
+                    this.loginConfirmed = false;
+                    expired = this.loginExpired;
+                    this.loginExpired = null;
                 }
-                case UNKNOWN -> loginConfirmed = false;
+                case UNKNOWN -> this.loginConfirmed = false;
             }
         }
         if (reconnecting != null) {
-            reconnectWithRenewedLogin(reconnecting);
+            this.reconnectWithRenewedLogin(reconnecting);
             return;
         }
-        if (renewal.outcome() == Renewal.Outcome.RENEWED) {
+        if (renewal.outcome() == Renewal.EnumOutcome.RENEWED) {
             SimpleTwitchChat.LOGGER.info("Twitch login renewed.");
             return;
         }
-        if (renewal.outcome() == Renewal.Outcome.UNKNOWN) {
+        if (renewal.outcome() == Renewal.EnumOutcome.UNKNOWN) {
             SimpleTwitchChat.LOGGER.warn(
                     "The Twitch login could not be renewed, so the next check asks again.");
             return;
@@ -346,12 +356,12 @@ public class Bot {
         }
     }
 
-    private void reconnectWithRenewedLogin(TwitchChat chat) {
+    private void reconnectWithRenewedLogin(final TwitchChat chat) {
         SimpleTwitchChat.LOGGER.info("Twitch login renewed, reconnecting the chat with it.");
-        reconnect(chat);
+        this.reconnect(chat);
     }
 
-    private void reconnect(TwitchChat chat) {
+    private void reconnect(final TwitchChat chat) {
         try {
             chat.reconnect();
         } catch (RuntimeException exception) {
@@ -361,58 +371,58 @@ public class Bot {
     }
 
     private void connectionGaveUp() {
-        Runnable lost;
+        final Runnable lost;
         synchronized (this) {
-            if (closed || connectionLost == null) {
+            if (this.closed || this.connectionLost == null) {
                 return;
             }
-            lost = connectionLost;
-            connectionLost = null;
+            lost = this.connectionLost;
+            this.connectionLost = null;
             // Called from inside WebsocketConnection.connect and its disconnect handler, while
             // closing the bot closes that same connection.
-            executor.execute(lost);
+            this.executor.execute(lost);
         }
     }
 
-    public synchronized boolean sendChatMessage(String message) {
-        if (closed || client == null || username == null) {
-            errors.accept(NOT_AUTHORISED);
+    public synchronized boolean sendChatMessage(final String message) {
+        if (this.closed || this.client == null || this.username == null) {
+            this.errors.accept(NOT_AUTHORISED);
             return false;
         }
-        if (client.getState() != WebsocketConnectionState.CONNECTED
-                || !client.isChannelJoined(username)
-                || !loginConfirmed) {
-            errors.accept(NOT_CONNECTED);
+        if (this.client.getState() != WebsocketConnectionState.CONNECTED
+                || !this.client.isChannelJoined(this.username)
+                || !this.loginConfirmed) {
+            this.errors.accept(NOT_CONNECTED);
             return false;
         }
         try {
-            if (!client.sendMessage(username, message)) {
-                errors.accept(NOT_SENT);
+            if (!this.client.sendMessage(this.username, message)) {
+                this.errors.accept(NOT_SENT);
                 return false;
             }
-            messages.accept(plainText(username), plainText(message));
+            this.messages.accept(plainText(this.username), plainText(message));
             return true;
         } catch (RuntimeException exception) {
-            errors.accept(NOT_SENT);
+            this.errors.accept(NOT_SENT);
             return false;
         }
     }
 
     public void close() {
-        TwitchChat previous;
-        boolean stopExecutor;
+        final TwitchChat previous;
+        final boolean stopExecutor;
         synchronized (this) {
-            if (closed) {
+            if (this.closed) {
                 return;
             }
-            closed = true;
-            username = null;
-            credential = null;
-            previous = client;
-            client = null;
+            this.closed = true;
+            this.username = null;
+            this.credential = null;
+            previous = this.client;
+            this.client = null;
             // A connection still being built finishes on its own thread, then closes itself
             // and stops the executor (start).
-            stopExecutor = !building;
+            stopExecutor = !this.building;
         }
         // TwitchChat.close waits for the connection's lock, which a reconnect holds through each
         // connect attempt and backoff sleep (WebsocketConnection.connect, reconnect, disconnect),
@@ -422,42 +432,42 @@ public class Bot {
         Thread.ofPlatform()
                 .name("t4j-bot-close")
                 .daemon(true)
-                .start(() -> closeResources(previous, stopExecutor));
+                .start(() -> this.closeResources(previous, stopExecutor));
     }
 
-    private void closeResources(TwitchChat previous, boolean stopExecutor) {
+    private void closeResources(final TwitchChat previous, final boolean stopExecutor) {
         if (previous != null) {
-            reportCloseFailure(previous::close);
+            this.reportCloseFailure(previous::close);
         }
-        reportCloseFailure(
+        this.reportCloseFailure(
                 () -> {
-                    controller.close();
+                    this.controller.close();
                     SimpleTwitchChat.LOGGER.info("Twitch device authorisation controller closed.");
                 });
         if (stopExecutor) {
-            executor.shutdownNow();
+            this.executor.shutdownNow();
             SimpleTwitchChat.LOGGER.info(
-                    "Twitch bot executor shutdown requested: {}.", executor.isShutdown());
+                    "Twitch bot executor shutdown requested: {}.", this.executor.isShutdown());
         }
     }
 
-    private void reportCloseFailure(Runnable step) {
+    private void reportCloseFailure(final Runnable step) {
         try {
             step.run();
         } catch (RuntimeException exception) {
             SimpleTwitchChat.LOGGER.warn(CLOSE_FAILED, exception);
-            errors.accept(CLOSE_FAILED);
+            this.errors.accept(CLOSE_FAILED);
         }
     }
 
     // The client renders section-sign codes inside literal text (SubStringSource.java:71), and
     // Twitch text comes from viewers. Vanilla refuses these codes in player chat
     // (ServerGamePacketListenerImpl.java:1714-1716, StringUtil.java:62-63).
-    static String plainText(String text) {
+    static String plainText(final String text) {
         return StringUtil.filterText(ChatFormatting.stripFormatting(text));
     }
 
-    private static void appendTwitchMessage(String username, String message) {
+    private static void appendTwitchMessage(final String username, final String message) {
         appendClientMessage(
                 Component.empty()
                         .append(
@@ -466,12 +476,12 @@ public class Bot {
                         .append(message));
     }
 
-    static void appendError(String message) {
+    static void appendError(final String message) {
         appendClientMessage(Component.literal(message).withStyle(ChatFormatting.RED));
     }
 
-    private static void appendClientMessage(Component message) {
-        Minecraft client = Minecraft.getInstance();
+    private static void appendClientMessage(final Component message) {
+        final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {
                     if (client.player != null) {
@@ -485,19 +495,19 @@ public class Bot {
         private final Runnable gaveUp;
         private volatile boolean firstConnectionDone;
 
-        ConnectionBackoff(Runnable gaveUp) {
+        ConnectionBackoff(final Runnable gaveUp) {
             this.gaveUp = gaveUp;
         }
 
         void firstConnectionDone() {
-            firstConnectionDone = true;
+            this.firstConnectionDone = true;
         }
 
         @Override
         public long get() {
-            long delay = delegate.get();
-            if (!firstConnectionDone && delegate.getFailures() > CONNECTION_RETRIES) {
-                gaveUp.run();
+            final long delay = this.delegate.get();
+            if (!this.firstConnectionDone && this.delegate.getFailures() > CONNECTION_RETRIES) {
+                this.gaveUp.run();
                 return -1;
             }
             return delay;
@@ -505,12 +515,12 @@ public class Bot {
 
         @Override
         public void reset() {
-            delegate.reset();
+            this.delegate.reset();
         }
 
         @Override
         public int getFailures() {
-            return delegate.getFailures();
+            return this.delegate.getFailures();
         }
     }
 }

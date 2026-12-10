@@ -13,18 +13,18 @@ class PendingFeedbackTest {
 
     @Test
     void feedbackWithoutAPlayerIsShownInOrderOnTheNextJoin() {
-        feedback.send(null, player -> player.add("authorisation expired"));
-        feedback.send(null, player -> player.add("could not contact Twitch"));
-        assertTrue(chat.isEmpty());
-        feedback.flush(chat);
-        feedback.flush(chat);
-        assertEquals(List.of("authorisation expired", "could not contact Twitch"), chat);
+        this.feedback.send(null, player -> player.add("authorisation expired"));
+        this.feedback.send(null, player -> player.add("could not contact Twitch"));
+        assertTrue(this.chat.isEmpty());
+        this.feedback.flush(this.chat);
+        this.feedback.flush(this.chat);
+        assertEquals(List.of("authorisation expired", "could not contact Twitch"), this.chat);
     }
 
     @Test
     void feedbackWithAPlayerIsShownAfterAnyThatWaited() {
-        feedback.send(null, player -> player.add("waiting"));
-        feedback.send(chat, player -> player.add("now"));
-        assertEquals(List.of("waiting", "now"), chat);
+        this.feedback.send(null, player -> player.add("waiting"));
+        this.feedback.send(this.chat, player -> player.add("now"));
+        assertEquals(List.of("waiting", "now"), this.chat);
     }
 }

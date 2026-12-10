@@ -28,15 +28,15 @@ class ChatbotSessionTest {
     private static final URI URI_ONE = URI.create("https://id.twitch.tv/activate?code=one");
     private final Bot first = mock(Bot.class);
     private final Bot second = mock(Bot.class);
-    private final ArrayDeque<Bot> bots = new ArrayDeque<>(List.of(first, second));
+    private final ArrayDeque<Bot> bots = new ArrayDeque<>(List.of(this.first, this.second));
     private final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
     private final ChatbotSession session =
             new ChatbotSession(
-                    bots::remove,
-                    () -> events.add("prompt"),
-                    () -> events.add("authorized"),
-                    events::add);
+                    this.bots::remove,
+                    () -> this.events.add("prompt"),
+                    () -> this.events.add("authorized"),
+                    this.events::add);
     private Consumer<OAuth2Credential> success;
     private Consumer<String> failure;
     private Runnable connectionLost;
@@ -44,18 +44,18 @@ class ChatbotSessionTest {
 
     @BeforeEach
     void scheduleRequests() {
-        for (Bot bot : List.of(first, second)) {
+        for (Bot bot : List.of(this.first, this.second)) {
             doAnswer(
                             invocation -> {
-                                jobs.add(invocation.getArgument(0));
+                                this.jobs.add(invocation.getArgument(0));
                                 return null;
                             })
                     .when(bot)
                     .executeAuthorization(any());
             doAnswer(
                             invocation -> {
-                                connectionLost = invocation.getArgument(1);
-                                loginExpired = invocation.getArgument(2);
+                                this.connectionLost = invocation.getArgument(1);
+                                this.loginExpired = invocation.getArgument(2);
                                 return null;
                             })
                     .when(bot)
@@ -64,214 +64,214 @@ class ChatbotSessionTest {
     }
 
     private void request() {
-        when(first.authorize(any(), any()))
+        when(this.first.authorize(any(), any()))
                 .thenAnswer(
                         invocation -> {
-                            success = invocation.getArgument(0);
-                            failure = invocation.getArgument(1);
+                            this.success = invocation.getArgument(0);
+                            this.failure = invocation.getArgument(1);
                             return URI_ONE;
                         });
-        session.initialize();
-        jobs.remove().run();
+        this.session.initialize();
+        this.jobs.remove().run();
     }
 
     @Test
     void authorizationPublishesPromptThenConnectsAndClearsExpiredLink() {
-        request();
-        assertEquals(URI_ONE, session.getActivationUri());
-        OAuth2Credential token = mock(OAuth2Credential.class);
-        success.accept(token);
-        verify(first).start(eq(token), any(), any());
-        assertNull(session.getActivationUri());
-        assertEquals(List.of("prompt", "authorized"), events);
+        this.request();
+        assertEquals(URI_ONE, this.session.getActivationUri());
+        final OAuth2Credential token = mock(OAuth2Credential.class);
+        this.success.accept(token);
+        verify(this.first).start(eq(token), any(), any());
+        assertNull(this.session.getActivationUri());
+        assertEquals(List.of("prompt", "authorized"), this.events);
     }
 
     private void connect() {
-        request();
-        success.accept(mock(OAuth2Credential.class));
-        events.clear();
+        this.request();
+        this.success.accept(mock(OAuth2Credential.class));
+        this.events.clear();
     }
 
     @Test
     void sendingWhileConnectedGoesThroughTheBot() {
-        connect();
-        when(first.sendChatMessage("hello")).thenReturn(true);
-        when(first.sendChatMessage("rejected")).thenReturn(false);
-        assertTrue(session.sendChatMessage("hello"));
-        assertFalse(session.sendChatMessage("rejected"));
-        assertTrue(events.isEmpty());
+        this.connect();
+        when(this.first.sendChatMessage("hello")).thenReturn(true);
+        when(this.first.sendChatMessage("rejected")).thenReturn(false);
+        assertTrue(this.session.sendChatMessage("hello"));
+        assertFalse(this.session.sendChatMessage("rejected"));
+        assertTrue(this.events.isEmpty());
     }
 
     @Test
     void expiredLoginIsReportedOnceAndRequestsANewLink() {
-        connect();
-        loginExpired.run();
-        verify(first).close();
-        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED), events);
-        assertEquals(1, jobs.size());
-        loginExpired.run();
-        assertEquals(1, jobs.size());
-        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED), events);
-        when(second.authorize(any(), any())).thenReturn(URI_ONE);
-        jobs.remove().run();
-        assertEquals(URI_ONE, session.getActivationUri());
-        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED, "prompt"), events);
+        this.connect();
+        this.loginExpired.run();
+        verify(this.first).close();
+        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED), this.events);
+        assertEquals(1, this.jobs.size());
+        this.loginExpired.run();
+        assertEquals(1, this.jobs.size());
+        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED), this.events);
+        when(this.second.authorize(any(), any())).thenReturn(URI_ONE);
+        this.jobs.remove().run();
+        assertEquals(URI_ONE, this.session.getActivationUri());
+        assertEquals(List.of(ChatbotSession.LOGIN_EXPIRED, "prompt"), this.events);
     }
 
     @Test
     void lostConnectionIsReportedAndClosesTheBot() {
-        connect();
-        connectionLost.run();
-        connectionLost.run();
-        verify(first).close();
-        assertEquals(List.of(ChatbotSession.CONNECTION_FAILED), events);
-        assertFalse(session.sendChatMessage("hello"));
-        verify(first, never()).sendChatMessage(any());
+        this.connect();
+        this.connectionLost.run();
+        this.connectionLost.run();
+        verify(this.first).close();
+        assertEquals(List.of(ChatbotSession.CONNECTION_FAILED), this.events);
+        assertFalse(this.session.sendChatMessage("hello"));
+        verify(this.first, never()).sendChatMessage(any());
     }
 
     @Test
     void connectionThatGivesUpWhileStartingIsNotReportedAsAuthorised() {
-        request();
+        this.request();
         doAnswer(
                         invocation -> {
-                            Runnable lost = invocation.getArgument(1);
+                            final Runnable lost = invocation.getArgument(1);
                             lost.run();
                             return null;
                         })
-                .when(first)
+                .when(this.first)
                 .start(any(), any(), any());
-        success.accept(mock(OAuth2Credential.class));
-        verify(first).close();
-        assertEquals(List.of("prompt", ChatbotSession.CONNECTION_FAILED), events);
+        this.success.accept(mock(OAuth2Credential.class));
+        verify(this.first).close();
+        assertEquals(List.of("prompt", ChatbotSession.CONNECTION_FAILED), this.events);
     }
 
     @Test
     void regenerationClosesOldRequestAndIgnoresItsLateResponse() {
-        request();
-        session.regenerate();
-        verify(first).close();
-        success.accept(mock(OAuth2Credential.class));
-        failure.accept("old failure");
-        verify(first, never()).start(any(), any(), any());
-        verify(second, never()).close();
-        assertNull(session.getActivationUri());
-        assertEquals(List.of("prompt"), events);
+        this.request();
+        this.session.regenerate();
+        verify(this.first).close();
+        this.success.accept(mock(OAuth2Credential.class));
+        this.failure.accept("old failure");
+        verify(this.first, never()).start(any(), any(), any());
+        verify(this.second, never()).close();
+        assertNull(this.session.getActivationUri());
+        assertEquals(List.of("prompt"), this.events);
     }
 
     @Test
     void shutdownBeforeRequestRunsDoesNotContactTwitch() {
-        session.initialize();
-        session.close();
-        jobs.remove().run();
-        verify(first).close();
-        verify(first, never()).authorize(any(), any());
-        assertNull(session.getActivationUri());
+        this.session.initialize();
+        this.session.close();
+        this.jobs.remove().run();
+        verify(this.first).close();
+        verify(this.first, never()).authorize(any(), any());
+        assertNull(this.session.getActivationUri());
     }
 
     @Test
     void shutdownIgnoresLateAuthorizationAndIsIdempotent() {
-        request();
-        session.close();
-        session.close();
-        success.accept(mock(OAuth2Credential.class));
-        verify(first).close();
-        verify(first, never()).start(any(), any(), any());
-        assertEquals(List.of("prompt"), events);
+        this.request();
+        this.session.close();
+        this.session.close();
+        this.success.accept(mock(OAuth2Credential.class));
+        verify(this.first).close();
+        verify(this.first, never()).start(any(), any(), any());
+        assertEquals(List.of("prompt"), this.events);
     }
 
     @Test
     void oauthFailureClearsLinkClosesResourcesAndAllowsRetry() {
-        request();
-        failure.accept("denied");
-        verify(first).close();
-        assertNull(session.getActivationUri());
-        assertEquals(List.of("prompt", "denied"), events);
-        session.regenerate();
-        assertEquals(1, jobs.size());
+        this.request();
+        this.failure.accept("denied");
+        verify(this.first).close();
+        assertNull(this.session.getActivationUri());
+        assertEquals(List.of("prompt", "denied"), this.events);
+        this.session.regenerate();
+        assertEquals(1, this.jobs.size());
     }
 
     @Test
     void requestConnectionFailureDoesNotEscapeOrLeaveAnActiveBot() {
-        when(first.authorize(any(), any())).thenThrow(new IllegalStateException("offline"));
-        session.initialize();
-        jobs.remove().run();
-        verify(first).close();
-        assertFalse(session.sendChatMessage("hello"));
-        assertTrue(events.getFirst().contains("Could not contact Twitch"));
+        when(this.first.authorize(any(), any())).thenThrow(new IllegalStateException("offline"));
+        this.session.initialize();
+        this.jobs.remove().run();
+        verify(this.first).close();
+        assertFalse(this.session.sendChatMessage("hello"));
+        assertTrue(this.events.getFirst().contains("Could not contact Twitch"));
     }
 
     @Test
     void chatConnectionFailureIsReportedInsteadOfAuthorizationSuccess() {
-        request();
-        doThrow(new IllegalStateException("offline")).when(first).start(any(), any(), any());
-        success.accept(mock(OAuth2Credential.class));
-        verify(first).close();
-        assertFalse(events.contains("authorized"));
-        assertTrue(events.getLast().contains("Could not connect to Twitch chat"));
+        this.request();
+        doThrow(new IllegalStateException("offline")).when(this.first).start(any(), any(), any());
+        this.success.accept(mock(OAuth2Credential.class));
+        verify(this.first).close();
+        assertFalse(this.events.contains("authorized"));
+        assertTrue(this.events.getLast().contains("Could not connect to Twitch chat"));
     }
 
     @Test
     void completionBeforeRequestReturnsDoesNotPublishAnExpiredLink() {
-        OAuth2Credential token = mock(OAuth2Credential.class);
-        when(first.authorize(any(), any()))
+        final OAuth2Credential token = mock(OAuth2Credential.class);
+        when(this.first.authorize(any(), any()))
                 .thenAnswer(
                         invocation -> {
-                            Consumer<OAuth2Credential> callback = invocation.getArgument(0);
+                            final Consumer<OAuth2Credential> callback = invocation.getArgument(0);
                             callback.accept(token);
                             callback.accept(token);
                             return URI_ONE;
                         });
-        session.initialize();
-        session.initialize();
-        assertEquals(1, jobs.size());
-        jobs.remove().run();
-        verify(first).start(eq(token), any(), any());
-        assertNull(session.getActivationUri());
-        assertEquals(List.of("authorized"), events);
+        this.session.initialize();
+        this.session.initialize();
+        assertEquals(1, this.jobs.size());
+        this.jobs.remove().run();
+        verify(this.first).start(eq(token), any(), any());
+        assertNull(this.session.getActivationUri());
+        assertEquals(List.of("authorized"), this.events);
     }
 
     @Test
     void shutdownDoesNotHoldSessionMonitorWhileTransportCloses() {
-        request();
+        this.request();
         doAnswer(
                         invocation -> {
-                            FutureTask<Void> callback =
+                            final FutureTask<Void> callback =
                                     new FutureTask<>(
                                             () -> {
-                                                success.accept(mock(OAuth2Credential.class));
+                                                this.success.accept(mock(OAuth2Credential.class));
                                                 return null;
                                             });
                             Thread.ofPlatform().daemon(true).start(callback);
                             callback.get(2, TimeUnit.SECONDS);
                             return null;
                         })
-                .when(first)
+                .when(this.first)
                 .close();
-        session.close();
-        verify(first, never()).start(any(), any(), any());
-        assertEquals(List.of("prompt"), events);
+        this.session.close();
+        verify(this.first, never()).start(any(), any(), any());
+        assertEquals(List.of("prompt"), this.events);
     }
 
     @Test
     void sendingBeforeAuthorizationReportsTheMissingLogin() {
-        assertFalse(session.sendChatMessage("hello"));
+        assertFalse(this.session.sendChatMessage("hello"));
         assertEquals(
                 List.of("Twitch chat is not authorised. Use /regenerateauthurl to try again."),
-                events);
+                this.events);
     }
 
     @Test
     void authorizationThatCannotStartIsReportedClosedAndRetryable() {
         doThrow(new IllegalStateException("executor stopped"))
-                .when(first)
+                .when(this.first)
                 .executeAuthorization(any());
-        session.initialize();
-        verify(first).close();
+        this.session.initialize();
+        verify(this.first).close();
         assertEquals(
                 List.of(
                         "Could not start Twitch authorisation. Use /regenerateauthurl to try again."),
-                events);
-        session.initialize();
-        assertEquals(1, jobs.size());
+                this.events);
+        this.session.initialize();
+        assertEquals(1, this.jobs.size());
     }
 }

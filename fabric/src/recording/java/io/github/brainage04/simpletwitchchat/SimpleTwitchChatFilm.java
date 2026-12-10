@@ -9,7 +9,8 @@ public final class SimpleTwitchChatFilm {
 
     private SimpleTwitchChatFilm() {}
 
-    public static void showDefaultChat(ClientGameTestContext context, boolean twitchDefault) {
+    public static void showDefaultChat(
+            final ClientGameTestContext context, final boolean twitchDefault) {
         context.setScreen(() -> new ChatScreen("", false));
         if (twitchDefault) {
             ClientGameTestRecorder.showStepAndHold(

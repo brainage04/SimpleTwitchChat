@@ -1,8 +1,8 @@
 package io.github.brainage04.simpletwitchchat.twitch;
 
 import io.github.brainage04.simpletwitchchat.SimpleTwitchChat;
+import io.github.brainage04.simpletwitchchat.util.feedback.EnumMessageType;
 import io.github.brainage04.simpletwitchchat.util.feedback.FeedbackUtils;
-import io.github.brainage04.simpletwitchchat.util.feedback.MessageType;
 import java.net.URI;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -23,13 +23,13 @@ public class InstalledChatbot {
                     () ->
                             sendFeedback(
                                     "SimpleTwitchChat bot has now been authorised.",
-                                    MessageType.SUCCESS),
+                                    EnumMessageType.SUCCESS),
                     message -> {
                         SimpleTwitchChat.LOGGER.warn("{}", message);
-                        sendFeedback(message, MessageType.ERROR);
+                        sendFeedback(message, EnumMessageType.ERROR);
                     });
 
-    static MutableComponent getAuthText(URI activationUri) {
+    static MutableComponent getAuthText(final URI activationUri) {
         return Component.literal(
                         "In order to send messages, you must authorise SimpleTwitchChat bot by clicking ")
                 .append(
@@ -70,7 +70,7 @@ public class InstalledChatbot {
     }
 
     public static void onJoin() {
-        Minecraft client = Minecraft.getInstance();
+        final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {
                     if (client.player != null) {
@@ -86,21 +86,22 @@ public class InstalledChatbot {
         }
         SimpleTwitchChat.LOGGER.info(
                 "Twitch authorisation link is ready; browser approval is pending.");
-        Minecraft client = Minecraft.getInstance();
+        final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {
-                    LocalPlayer player = client.player;
-                    URI activationUri = SESSION.getActivationUri();
+                    final LocalPlayer player = client.player;
+                    final URI activationUri = SESSION.getActivationUri();
                     if (player == null || activationUri == null) {
                         return;
                     }
-                    FeedbackUtils.sendMessage(player, getAuthText(activationUri), MessageType.INFO);
-                    FeedbackUtils.sendMessage(player, getRegenText(), MessageType.INFO);
+                    FeedbackUtils.sendMessage(
+                            player, getAuthText(activationUri), EnumMessageType.INFO);
+                    FeedbackUtils.sendMessage(player, getRegenText(), EnumMessageType.INFO);
                 });
     }
 
-    private static void sendFeedback(String message, MessageType type) {
-        Minecraft client = Minecraft.getInstance();
+    private static void sendFeedback(final String message, final EnumMessageType type) {
+        final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () ->
                         FEEDBACK.send(
@@ -108,7 +109,7 @@ public class InstalledChatbot {
                                 player -> FeedbackUtils.sendMessage(player, message, type)));
     }
 
-    public static boolean sendChatMessage(String message) {
+    public static boolean sendChatMessage(final String message) {
         return SESSION.sendChatMessage(message);
     }
 

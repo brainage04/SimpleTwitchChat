@@ -45,73 +45,75 @@ class TwitchLoginTest {
 
     @BeforeEach
     void serveValidation() throws Exception {
-        server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
-        server.createContext(
+        this.server =
+                HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+        this.server.createContext(
                 "/oauth2/validate",
                 exchange -> {
-                    authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
-                    exchange.sendResponseHeaders(status.get(), -1);
+                    this.authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
+                    exchange.sendResponseHeaders(this.status.get(), -1);
                     exchange.close();
                 });
-        server.createContext(
+        this.server.createContext(
                 "/oauth2/token",
                 exchange -> {
-                    tokenQueries.add(exchange.getRequestURI().getQuery());
-                    tokenBodies.add(
+                    this.tokenQueries.add(exchange.getRequestURI().getQuery());
+                    this.tokenBodies.add(
                             new String(
                                     exchange.getRequestBody().readAllBytes(),
                                     StandardCharsets.UTF_8));
-                    byte[] answer = tokenAnswer.get().getBytes(StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(tokenStatus.get(), answer.length);
+                    final byte[] answer = this.tokenAnswer.get().getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(this.tokenStatus.get(), answer.length);
                     exchange.getResponseBody().write(answer);
                     exchange.close();
                 });
-        server.start();
-        login =
+        this.server.start();
+        this.login =
                 new TwitchLogin(
-                        "client", "http://127.0.0.1:" + server.getAddress().getPort() + "/oauth2");
+                        "client",
+                        "http://127.0.0.1:" + this.server.getAddress().getPort() + "/oauth2");
     }
 
     @AfterEach
     void stopServer() {
-        server.stop(0);
+        this.server.stop(0);
     }
 
     @Test
     void acceptedTokenIsValid() {
-        status.set(200);
-        assertEquals(Optional.of(true), login.isCredentialValid(credential));
-        assertEquals(List.of("OAuth token"), authorizations);
+        this.status.set(200);
+        assertEquals(Optional.of(true), this.login.isCredentialValid(this.credential));
+        assertEquals(List.of("OAuth token"), this.authorizations);
     }
 
     @Test
     void rejectedTokenHasExpired() {
-        status.set(401);
-        assertEquals(Optional.of(false), login.isCredentialValid(credential));
+        this.status.set(401);
+        assertEquals(Optional.of(false), this.login.isCredentialValid(this.credential));
     }
 
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 429, 500, 503})
-    void otherAnswersMeanTheLoginCouldNotBeChecked(int answer) {
-        status.set(answer);
-        assertEquals(Optional.empty(), login.isCredentialValid(credential));
+    void otherAnswersMeanTheLoginCouldNotBeChecked(final int answer) {
+        this.status.set(answer);
+        assertEquals(Optional.empty(), this.login.isCredentialValid(this.credential));
     }
 
     @Test
     void unreachableTwitchMeansTheLoginCouldNotBeChecked() throws Exception {
-        int closedPort;
+        final int closedPort;
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             closedPort = socket.getLocalPort();
         }
-        TwitchLogin unreachable =
+        final TwitchLogin unreachable =
                 new TwitchLogin("client", "http://127.0.0.1:" + closedPort + "/oauth2");
-        assertEquals(Optional.empty(), unreachable.isCredentialValid(credential));
+        assertEquals(Optional.empty(), unreachable.isCredentialValid(this.credential));
     }
 
     @Test
     void renewalReturnsTheNewAccessAndRefreshTokens() {
-        Renewal renewal = login.renew(refreshable);
-        assertEquals(Renewal.Outcome.RENEWED, renewal.outcome());
+        final Renewal renewal = this.login.renew(this.refreshable);
+        assertEquals(Renewal.EnumOutcome.RENEWED, renewal.outcome());
         assertEquals("new-access", renewal.credential().getAccessToken());
         assertEquals("new-refresh", renewal.credential().getRefreshToken());
         assertEquals(Integer.valueOf(5011271), renewal.credential().getExpiresIn());
@@ -119,65 +121,65 @@ class TwitchLoginTest {
 
     @Test
     void renewalPostsThePublicClientRequestInTheBody() {
-        login.renew(refreshable);
-        String body = tokenBodies.getFirst();
+        this.login.renew(this.refreshable);
+        final String body = this.tokenBodies.getFirst();
         assertTrue(body.contains("grant_type=refresh_token"), body);
         assertTrue(body.contains("refresh_token=refresh-one"), body);
         assertTrue(body.contains("client_id=client"), body);
         assertFalse(
                 body.contains("client_secret"), "a public client sends no client secret: " + body);
-        assertNull(tokenQueries.getFirst(), "the refresh token must not travel in the URL");
+        assertNull(this.tokenQueries.getFirst(), "the refresh token must not travel in the URL");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {400, 401})
-    void refusedRefreshTokenNeedsANewLogin(int answer) {
-        tokenStatus.set(answer);
-        tokenAnswer.set("{\"status\":400,\"message\":\"Invalid refresh token\"}");
-        assertEquals(Renewal.Outcome.REFUSED, login.renew(refreshable).outcome());
+    void refusedRefreshTokenNeedsANewLogin(final int answer) {
+        this.tokenStatus.set(answer);
+        this.tokenAnswer.set("{\"status\":400,\"message\":\"Invalid refresh token\"}");
+        assertEquals(Renewal.EnumOutcome.REFUSED, this.login.renew(this.refreshable).outcome());
     }
 
     @ParameterizedTest
     @ValueSource(ints = {403, 429, 500, 503})
-    void refreshAnswerThatSaysNothingAboutTheTokenIsUnknown(int answer) {
-        tokenStatus.set(answer);
-        tokenAnswer.set("{\"status\":429,\"message\":\"Too Many Requests\"}");
-        assertEquals(Renewal.Outcome.UNKNOWN, login.renew(refreshable).outcome());
+    void refreshAnswerThatSaysNothingAboutTheTokenIsUnknown(final int answer) {
+        this.tokenStatus.set(answer);
+        this.tokenAnswer.set("{\"status\":429,\"message\":\"Too Many Requests\"}");
+        assertEquals(Renewal.EnumOutcome.UNKNOWN, this.login.renew(this.refreshable).outcome());
     }
 
     @Test
     void answerWithoutAnAccessTokenIsUnknown() {
-        tokenAnswer.set("{\"status\":500,\"message\":\"Internal Server Error\"}");
-        assertEquals(Renewal.Outcome.UNKNOWN, login.renew(refreshable).outcome());
-        tokenAnswer.set("{\"refresh_token\":\"new-refresh\"}");
-        assertEquals(Renewal.Outcome.UNKNOWN, login.renew(refreshable).outcome());
+        this.tokenAnswer.set("{\"status\":500,\"message\":\"Internal Server Error\"}");
+        assertEquals(Renewal.EnumOutcome.UNKNOWN, this.login.renew(this.refreshable).outcome());
+        this.tokenAnswer.set("{\"refresh_token\":\"new-refresh\"}");
+        assertEquals(Renewal.EnumOutcome.UNKNOWN, this.login.renew(this.refreshable).outcome());
     }
 
     @Test
     void unreachableTokenEndpointIsUnknown() throws Exception {
-        int closedPort;
+        final int closedPort;
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             closedPort = socket.getLocalPort();
         }
-        TwitchLogin unreachable =
+        final TwitchLogin unreachable =
                 new TwitchLogin("client", "http://127.0.0.1:" + closedPort + "/oauth2");
-        assertEquals(Renewal.Outcome.UNKNOWN, unreachable.renew(refreshable).outcome());
+        assertEquals(Renewal.EnumOutcome.UNKNOWN, unreachable.renew(this.refreshable).outcome());
     }
 
     @Test
     void loginWithoutARefreshTokenCannotBeRenewed() {
-        assertEquals(Renewal.Outcome.REFUSED, login.renew(credential).outcome());
-        assertTrue(tokenBodies.isEmpty());
+        assertEquals(Renewal.EnumOutcome.REFUSED, this.login.renew(this.credential).outcome());
+        assertTrue(this.tokenBodies.isEmpty());
     }
 
     @Test
-    void renewalWritesNoFile(@TempDir Path home) throws Exception {
-        String previousHome = System.getProperty("user.home");
+    void renewalWritesNoFile(@TempDir final Path home) throws Exception {
+        final String previousHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         try {
-            assertEquals(Renewal.Outcome.RENEWED, login.renew(refreshable).outcome());
-            tokenStatus.set(401);
-            assertEquals(Renewal.Outcome.REFUSED, login.renew(refreshable).outcome());
+            assertEquals(Renewal.EnumOutcome.RENEWED, this.login.renew(this.refreshable).outcome());
+            this.tokenStatus.set(401);
+            assertEquals(Renewal.EnumOutcome.REFUSED, this.login.renew(this.refreshable).outcome());
         } finally {
             System.setProperty("user.home", previousHome);
         }

@@ -1,6 +1,6 @@
 package io.github.brainage04.simpletwitchchat.util.feedback;
 
-public enum MessageType {
+public enum EnumMessageType {
     INFO,
     ERROR,
     SUCCESS
