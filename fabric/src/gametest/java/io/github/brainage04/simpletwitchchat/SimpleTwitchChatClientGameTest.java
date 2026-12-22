@@ -5,7 +5,9 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.common.util.ExponentialBackoffStrategy;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
+import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
+import io.github.brainage04.simpletwitchchat.film.SimpleTwitchChatShowcase;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
 import java.util.List;
 import java.util.Properties;
@@ -20,6 +22,10 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
 
     @Override
     public void runTest(final ClientGameTestContext context) {
+        if (GameTestRecorderEnvironment.isFilm()) {
+            SimpleTwitchChatShowcase.film(context);
+            return;
+        }
         assertBundledChatLibrariesLoad();
         InstalledChatbot.close();
         final Properties serverProperties = ClientGameTestServers.flatServerProperties();
@@ -40,9 +46,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
 
                         assertCommandNames(context);
                         toggleDefaultChat(context, true, "twitchchat");
-                        SimpleTwitchChatFilm.showDefaultChat(context, true);
                         toggleDefaultChat(context, false, "twc");
-                        SimpleTwitchChatFilm.showDefaultChat(context, false);
 
                         assertUnauthorizedDelivery(context);
                     } finally {

@@ -10,6 +10,9 @@
 			"io.github.brainage04.simpletwitchchat.SimpleTwitchChatClientGameTest"
 		]
 	},
+	"mixins": [
+		"simpletwitchchat-film.mixins.json"
+	],
 	"depends": {
 		"fabricloader": ">=0.19.5",
 		"minecraft": "~${minecraft_version}",

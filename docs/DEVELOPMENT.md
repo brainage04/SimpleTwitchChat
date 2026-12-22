@@ -4,7 +4,7 @@ This page covers only what differs from [Building and GameTests](https://github.
 
 `:fabric:test` runs the unit tests. `:fabric:runProductionClientGameTest` runs the client GameTest headlessly through the conventions plugin. NeoForge server GameTests are disabled because this mod is client-only, and no automated test starts the NeoForge jar, so a release includes the manual NeoForge check below.
 
-The film shots of the client GameTest recording (opening the chat and the captions) are in `fabric/src/recording`, so `fabric/src/gametest` holds only the test.
+A recorded client GameTest films `SimpleTwitchChatShowcase` (in `fabric/src/recording`) and skips the checks. A plain run does the opposite. `TwitchStandIn` serves Twitch's login and chat on the same computer, and `BotMixin` points the mod at it, only during a recording. The film needs no Twitch account.
 
 `:fabric:pitest` runs mutation tests on `ChatbotSession` against its unit tests. It is not part of `check`, and the report is written to `fabric/build/reports/pitest`.
 
