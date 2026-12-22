@@ -99,8 +99,9 @@ public class InstalledChatbot {
                 () ->
                         FEEDBACK.send(
                                 client.player,
-                                player -> FeedbackUtils.sendMessage(
- player, Component.literal(message), colour)));
+                                player ->
+                                        FeedbackUtils.sendMessage(
+                                                player, Component.literal(message), colour)));
     }
 
     public static boolean sendChatMessage(final String message) {
