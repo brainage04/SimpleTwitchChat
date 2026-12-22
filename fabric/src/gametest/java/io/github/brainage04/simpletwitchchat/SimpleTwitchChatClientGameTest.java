@@ -5,6 +5,7 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.common.util.ExponentialBackoffStrategy;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
+import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
 import java.util.List;
 import java.util.Properties;
@@ -35,8 +36,6 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
                     try {
                         ClientGameTestServers.assertClientWorldAndPlayerAvailable(context);
                         ClientGameTestCommands.awaitChat(context, NOT_AUTHORISED);
-                        context.runOnClient(
-                                client -> SimpleTwitchChatState.twitchChatToggled = false);
                         context.waitTicks(20);
 
                         assertCommandNames(context);
@@ -48,11 +47,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
                         assertUnauthorizedDelivery(context);
                     } finally {
                         InstalledChatbot.close();
-                        context.runOnClient(
-                                client -> {
-                                    SimpleTwitchChatState.twitchChatToggled = false;
-                                    client.setScreenAndShow(null);
-                                });
+                        context.runOnClient(client -> client.setScreenAndShow(null));
                     }
                 });
     }
@@ -101,7 +96,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
         ClientGameTestCommands.runCommand(context, command);
         context.runOnClient(
                 client -> {
-                    if (SimpleTwitchChatState.twitchChatToggled != expectedTwitchDefault) {
+                    if (TwitchChatCommands.twitchIsDefault() != expectedTwitchDefault) {
                         throw new AssertionError(
                                 "The registered /"
                                         + command

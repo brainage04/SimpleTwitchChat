@@ -1,8 +1,7 @@
 package io.github.brainage04.simpletwitchchat.twitch;
 
 import io.github.brainage04.simpletwitchchat.SimpleTwitchChat;
-import io.github.brainage04.simpletwitchchat.util.feedback.EnumMessageType;
-import io.github.brainage04.simpletwitchchat.util.feedback.FeedbackUtils;
+import io.github.brainage04.simpletwitchchat.util.FeedbackUtils;
 import java.net.URI;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -11,7 +10,6 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 
 public class InstalledChatbot {
     // Used on the client thread only.
@@ -23,26 +21,19 @@ public class InstalledChatbot {
                     () ->
                             sendFeedback(
                                     "SimpleTwitchChat bot has now been authorised.",
-                                    EnumMessageType.SUCCESS),
+                                    ChatFormatting.GREEN),
                     message -> {
                         SimpleTwitchChat.LOGGER.warn("{}", message);
-                        sendFeedback(message, EnumMessageType.ERROR);
+                        sendFeedback(message, ChatFormatting.RED);
                     });
 
     static MutableComponent getAuthText(final URI activationUri) {
         return Component.literal(
                         "In order to send messages, you must authorise SimpleTwitchChat bot by clicking ")
                 .append(
-                        Component.literal("here")
-                                .setStyle(
-                                        Style.EMPTY
-                                                .withClickEvent(
-                                                        new ClickEvent.OpenUrl(activationUri))
-                                                .withHoverEvent(
-                                                        new HoverEvent.ShowText(
-                                                                Component.literal(
-                                                                        "Opens the URL to authorise SimpleTwitchChat bot in your default browser when clicked."))))
-                                .withStyle(ChatFormatting.UNDERLINE))
+                        here(
+                                new ClickEvent.OpenUrl(activationUri),
+                                "Opens the URL to authorise SimpleTwitchChat bot in your default browser when clicked."))
                 .append(".");
     }
 
@@ -51,18 +42,20 @@ public class InstalledChatbot {
                 .append(Component.literal("INCORRECT CODE!").withStyle(ChatFormatting.RED))
                 .append("\"? Request a new one by clicking ")
                 .append(
-                        Component.literal("here")
-                                .setStyle(
-                                        Style.EMPTY
-                                                .withClickEvent(
-                                                        new ClickEvent.RunCommand(
-                                                                "/regenerateauthurl"))
-                                                .withHoverEvent(
-                                                        new HoverEvent.ShowText(
-                                                                Component.literal(
-                                                                        "Runs \"/regenerateauthurl\" when clicked."))))
-                                .withStyle(ChatFormatting.UNDERLINE))
+                        here(
+                                new ClickEvent.RunCommand("/regenerateauthurl"),
+                                "Runs \"/regenerateauthurl\" when clicked."))
                 .append(" or with \"/regenerateauthurl\".");
+    }
+
+    private static MutableComponent here(final ClickEvent click, final String hover) {
+        return Component.literal("here")
+                .withStyle(
+                        style ->
+                                style.withClickEvent(click)
+                                        .withHoverEvent(
+                                                new HoverEvent.ShowText(Component.literal(hover)))
+                                        .withUnderlined(true));
     }
 
     public static void initialize() {
@@ -95,18 +88,19 @@ public class InstalledChatbot {
                         return;
                     }
                     FeedbackUtils.sendMessage(
-                            player, getAuthText(activationUri), EnumMessageType.INFO);
-                    FeedbackUtils.sendMessage(player, getRegenText(), EnumMessageType.INFO);
+                            player, getAuthText(activationUri), ChatFormatting.YELLOW);
+                    FeedbackUtils.sendMessage(player, getRegenText(), ChatFormatting.YELLOW);
                 });
     }
 
-    private static void sendFeedback(final String message, final EnumMessageType type) {
+    private static void sendFeedback(final String message, final ChatFormatting colour) {
         final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () ->
                         FEEDBACK.send(
                                 client.player,
-                                player -> FeedbackUtils.sendMessage(player, message, type)));
+                                player -> FeedbackUtils.sendMessage(
+ player, Component.literal(message), colour)));
     }
 
     public static boolean sendChatMessage(final String message) {

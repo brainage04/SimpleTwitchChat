@@ -6,3 +6,20 @@ multiLoaderModConventions {
 	// Client-only mod: NeoForge GameTests run on a dedicated server, where this mod does nothing.
 	neoForgeGameTests = false
 }
+
+subprojects {
+	configurations {
+		twitchLibraries {
+			canBeResolved = true
+			canBeConsumed = false
+			exclude group: 'org.slf4j', module: 'slf4j-api'
+			exclude group: 'commons-io', module: 'commons-io'
+			exclude group: 'org.apache.commons', module: 'commons-lang3'
+		}
+	}
+
+	dependencies {
+		twitchLibraries "com.github.twitch4j:twitch4j-chat:${rootProject.twitch4j_version}"
+		twitchLibraries "com.github.twitch4j:twitch4j-auth:${rootProject.twitch4j_version}"
+	}
+}

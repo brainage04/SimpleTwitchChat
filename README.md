@@ -14,7 +14,7 @@ SimpleTwitchChat is a client-side Fabric and NeoForge mod for Minecraft 26.3 tha
 
 - Minecraft 26.3
 - Java 25+
-- Fabric Loader 0.19.5+ w/ [Fabric API](https://modrinth.com/mod/fabric-api) or NeoForge 26.3.0.99+
+- [Fabric Loader](https://fabricmc.net/use/) 0.19.5+ with [Fabric API](https://modrinth.com/mod/fabric-api) ([download the latest release](https://modrinth.com/mod/fabric-api/versions)), or [NeoForge](https://neoforged.net/) 26.3.0.99+
 
 ## Commands
 

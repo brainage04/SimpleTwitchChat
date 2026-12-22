@@ -1,6 +1,6 @@
 package io.github.brainage04.simpletwitchchat.mixin;
 
-import io.github.brainage04.simpletwitchchat.SimpleTwitchChatState;
+import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import org.spongepowered.asm.mixin.Mixin;
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MixinClientPlayNetworkHandler {
     @Inject(at = @At("HEAD"), method = "sendChat", cancellable = true)
     private void sendChat$head(final String content, final CallbackInfo ci) {
-        if (SimpleTwitchChatState.twitchChatToggled) {
+        if (TwitchChatCommands.twitchIsDefault()) {
             InstalledChatbot.sendChatMessage(content);
             ci.cancel();
         }
