@@ -48,11 +48,12 @@ public final class TwitchStandIn {
     private final ServerSocket chat;
     private final List<String> received = new CopyOnWriteArrayList<>();
     private volatile boolean approved;
+    private volatile String refusal;
     private volatile OutputStream viewer;
 
     private TwitchStandIn() {
         try {
-            final InetAddress here = InetAddress.getLoopbackAddress();
+            final InetAddress here = InetAddress.getByName("127.0.0.1");
             this.login = HttpServer.create(new InetSocketAddress(here, 0), 0);
             this.chat = new ServerSocket(0, 1, here);
         } catch (final IOException failure) {
@@ -119,17 +120,22 @@ public final class TwitchStandIn {
         this.login.stop(0);
     }
 
-    /** Does what the player does in the browser. */
     void approveLogin() {
         this.approved = true;
     }
 
-    /** Whether the mod has sent this message to the channel. */
+    void awaitApproval() {
+        this.approved = false;
+    }
+
+    void refuseNext(final String reason) {
+        this.refusal = reason;
+    }
+
     boolean received(final String message) {
         return this.received.contains(message);
     }
 
-    /** A viewer writes in the channel. */
     void say(final String name, final String message) {
         final String login = name.toLowerCase(Locale.ROOT);
         this.send(
@@ -209,7 +215,17 @@ public final class TwitchStandIn {
         switch (words[0].toUpperCase(Locale.ROOT)) {
             case "PING" -> this.send(":tmi.twitch.tv PONG tmi.twitch.tv");
             case "NICK" -> this.send(":tmi.twitch.tv 001 %s :Welcome, GLHF!".formatted(words[1]));
-            case "PRIVMSG" -> this.received.add(words[2].substring(1));
+            case "PRIVMSG" -> {
+                final String reason = this.refusal;
+                this.refusal = null;
+                if (reason == null) {
+                    this.received.add(words[2].substring(1));
+                } else {
+                    this.send(
+                            "@msg-id=msg_duplicate :tmi.twitch.tv NOTICE #%s :%s"
+                                    .formatted(CHANNEL, reason));
+                }
+            }
             default -> {}
         }
     }

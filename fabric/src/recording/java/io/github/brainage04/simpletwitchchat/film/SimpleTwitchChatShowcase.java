@@ -101,9 +101,10 @@ public final class SimpleTwitchChatShowcase {
         this.stage(
                 "twitch.login",
                 "Log in to Twitch",
-                "Open the link and approve it in your browser",
+                "Open the link in your chat and approve it in your browser",
                 () -> {
-                    this.command("/regenerateauthurl");
+                    // The prompt a player gets on joining. This stage starts with an empty chat.
+                    this.context.runOnClient(client -> InstalledChatbot.onJoin());
                     ClientGameTestCommands.awaitChat(this.context, "you must authorise");
                     this.rest(10);
                     this.openChat(options -> options.keyChat);
@@ -145,6 +146,19 @@ public final class SimpleTwitchChatShowcase {
                     this.rest(24);
                 });
         this.stage(
+                "twitch.refused",
+                "See why Twitch refused a message",
+                "Such as the same message twice in a row",
+                () -> {
+                    TwitchStandIn.get()
+                            .refuseNext(
+                                    "Your message was not sent because it is identical to the"
+                                            + " previous one you sent, less than 30 seconds ago.");
+                    this.command("/twc A lighthouse!");
+                    ClientGameTestCommands.awaitChat(this.context, "Twitch: Your message was not");
+                    this.rest(24);
+                });
+        this.stage(
                 "twitch.default",
                 "Send everything to Twitch",
                 "/twitchchat without a message switches your chat to Twitch",
@@ -168,6 +182,16 @@ public final class SimpleTwitchChatShowcase {
                     ClientGameTestCommands.awaitChat(this.context, "> Back on the server");
                     this.rest(24);
                 });
+        TwitchStandIn.get().awaitApproval();
+        this.stage(
+                "twitch.again",
+                "Wrong code or another account?",
+                "/regenerateauthurl logs out and gives you a new link",
+                () -> {
+                    this.command("/regenerateauthurl");
+                    ClientGameTestCommands.awaitChat(this.context, "you must authorise");
+                    this.rest(24);
+                });
     }
 
     private void stage(
@@ -179,7 +203,6 @@ public final class SimpleTwitchChatShowcase {
         ClientGameTestStages.endStage(this.context, id);
     }
 
-    /** The picture may stand still while the viewer reads it. */
     private void rest(final int ticks) {
         ClientGameTestStages.hold(this.context, ticks);
     }
