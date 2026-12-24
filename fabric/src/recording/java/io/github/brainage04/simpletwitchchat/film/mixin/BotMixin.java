@@ -2,7 +2,6 @@ package io.github.brainage04.simpletwitchchat.film.mixin;
 
 import com.github.twitch4j.chat.TwitchChat;
 import com.github.twitch4j.chat.TwitchChatBuilder;
-import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletwitchchat.film.TwitchStandIn;
 import io.github.brainage04.simpletwitchchat.twitch.Bot;
 import org.spongepowered.asm.mixin.Mixin;
@@ -10,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Points the mod at the film's Twitch, so that no film needs an account. */
+/** Points the mod at the stand-in, so that no film or picture needs an account. */
 @Mixin(value = Bot.class, remap = false)
 public abstract class BotMixin {
     @ModifyArg(
@@ -23,7 +22,7 @@ public abstract class BotMixin {
                                     "Lio/github/brainage04/simpletwitchchat/twitch/TwitchLogin;<init>(Ljava/lang/String;Ljava/lang/String;)V"),
             index = 1)
     private String init$login(final String official) {
-        return GameTestRecorderEnvironment.isFilm() ? TwitchStandIn.get().loginUrl() : official;
+        return TwitchStandIn.isUsed() ? TwitchStandIn.get().loginUrl() : official;
     }
 
     @Redirect(
@@ -34,7 +33,7 @@ public abstract class BotMixin {
                             target =
                                     "Lcom/github/twitch4j/chat/TwitchChatBuilder;build()Lcom/github/twitch4j/chat/TwitchChat;"))
     private TwitchChat createClient$chat(final TwitchChatBuilder builder) {
-        return GameTestRecorderEnvironment.isFilm()
+        return TwitchStandIn.isUsed()
                 ? builder.withBaseUrl(TwitchStandIn.get().chatUrl()).build()
                 : builder.build();
     }

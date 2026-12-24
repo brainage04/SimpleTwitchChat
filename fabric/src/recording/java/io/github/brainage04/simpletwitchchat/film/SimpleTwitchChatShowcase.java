@@ -50,7 +50,7 @@ public final class SimpleTwitchChatShowcase {
 
     private final ClientGameTestContext context;
 
-    private SimpleTwitchChatShowcase(final ClientGameTestContext context) {
+    SimpleTwitchChatShowcase(final ClientGameTestContext context) {
         this.context = context;
     }
 
@@ -205,18 +205,18 @@ public final class SimpleTwitchChatShowcase {
         ClientGameTestStages.hold(this.context, ticks);
     }
 
-    private void press(final int key) {
+    void press(final int key) {
         this.context.getInput().holdKeyFor(key, ClientGameTestPlayerActions.VISIBLE_PRESS_TICKS);
         this.context.waitTicks(ClientGameTestPlayerActions.RELEASED_GAP_TICKS);
     }
 
-    private void openChat(final Function<Options, KeyMapping> key) {
+    void openChat(final Function<Options, KeyMapping> key) {
         this.context.getInput().pressKey(key);
         this.context.waitForScreen(ChatScreen.class);
         this.rest(4);
     }
 
-    private void say(final String message) {
+    void say(final String message) {
         this.rest(6);
         this.openChat(options -> options.keyChat);
         this.typeAndSend(message);
@@ -230,15 +230,19 @@ public final class SimpleTwitchChatShowcase {
     }
 
     private void typeAndSend(final String text) {
-        for (final char letter : text.toCharArray()) {
-            this.context.getInput().typeChar(letter);
-            this.context.waitTicks(LETTER_TICKS);
-        }
+        this.type(text);
         this.press(InputConstants.KEY_RETURN);
         this.context.waitForScreen(null);
     }
 
-    private void viewer(final String name, final String message) {
+    void type(final String text) {
+        for (final char letter : text.toCharArray()) {
+            this.context.getInput().typeChar(letter);
+            this.context.waitTicks(LETTER_TICKS);
+        }
+    }
+
+    void viewer(final String name, final String message) {
         TwitchStandIn.get().say(name, message);
         ClientGameTestCommands.awaitChat(this.context, message);
     }
@@ -264,7 +268,7 @@ public final class SimpleTwitchChatShowcase {
         ClientGameTestPlayerActions.clickMouse(this.context, InputConstants.MOUSE_BUTTON_LEFT);
     }
 
-    private Vec2 link() {
+    Vec2 link() {
         return this.context.computeOnClient(SimpleTwitchChatShowcase::linkInChat);
     }
 

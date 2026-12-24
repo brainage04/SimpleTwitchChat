@@ -2,6 +2,7 @@ package io.github.brainage04.simpletwitchchat.film;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -102,6 +103,12 @@ public final class TwitchStandIn {
                                         .formatted(CHANNEL)));
         this.login.start();
         Thread.ofPlatform().name("film-twitch-chat").daemon(true).start(this::serveChat);
+    }
+
+    /** In a film and in the gallery, but not in the mod's own GameTests. */
+    public static boolean isUsed() {
+        return GameTestRecorderEnvironment.isFilm()
+                || System.getProperty("gallery.outputDir") != null;
     }
 
     public static TwitchStandIn get() {
