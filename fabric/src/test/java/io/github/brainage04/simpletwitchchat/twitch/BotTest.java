@@ -241,6 +241,34 @@ class BotTest {
     }
 
     @Test
+    void waitingMessagesStayUnsentWhileDisconnectedAndWhenTheLoginIsRefused() {
+        this.start();
+        assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("waiting"));
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.LOST);
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTED,
+                        WebsocketConnectionState.LOST,
+                        this.client));
+        this.bot.checkLogin(); // the hourly check
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.REFUSED);
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
+        verify(this.client, never()).sendMessage(any(), eq("waiting"), any(), any());
+        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_SENT), this.errors);
+        assertEquals(List.of("login expired"), this.sessionEvents);
+    }
+
+    @Test
     void messageThatTwitchNeverAnswersIsReported() throws Exception {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));

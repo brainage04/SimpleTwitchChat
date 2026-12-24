@@ -310,8 +310,14 @@ public class Bot {
         this.reconnect(unanswering);
     }
 
+    private boolean isReady() {
+        return this.loginConfirmed
+                && this.client.getState() == WebsocketConnectionState.CONNECTED
+                && this.client.isChannelJoined(this.username);
+    }
+
     private void sendNext() {
-        while (this.loginConfirmed && this.underWay == null && !this.waiting.isEmpty()) {
+        while (this.isReady() && this.underWay == null && !this.waiting.isEmpty()) {
             if (!this.submit(this.waiting.poll())) {
                 this.errors.accept(NOT_SENT);
             }
@@ -505,9 +511,7 @@ public class Bot {
             this.errors.accept(NOT_AUTHORISED);
             return false;
         }
-        if (this.client.getState() != WebsocketConnectionState.CONNECTED
-                || !this.client.isChannelJoined(this.username)
-                || !this.loginConfirmed) {
+        if (!this.isReady()) {
             this.errors.accept(NOT_CONNECTED);
             return false;
         }
