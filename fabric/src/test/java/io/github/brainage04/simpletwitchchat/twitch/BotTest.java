@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -42,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -56,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class BotTest {
@@ -120,9 +123,8 @@ class BotTest {
                 () -> this.sessionEvents.add("login expired"));
         when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         when(this.client.isChannelJoined("streamer")).thenReturn(true);
-        when(this.client.sendMessage(any(), any())).thenReturn(true);
+        when(this.client.sendMessage(any(), any(), any(), any())).thenReturn(true);
         this.runQueuedTasks();
-        this.twitchAccepts(); // the join
     }
 
     private static OAuth2Credential liveLogin(final String accessToken, final String refreshToken) {
@@ -162,7 +164,7 @@ class BotTest {
     void sendsAndEchoesOneMessageWithoutRejoining() {
         this.start();
         assertTrue(this.bot.sendChatMessage("hello"));
-        verify(this.client).sendMessage("streamer", "hello");
+        verify(this.client).sendMessage(eq("streamer"), eq("hello"), any(), any());
         verify(this.client).joinChannel("streamer");
         this.twitchAccepts();
         assertEquals(List.of("streamer: hello"), this.messages);
@@ -189,6 +191,20 @@ class BotTest {
     }
 
     @Test
+    void answersFindTheirMessageInAnyOrderAndCountOnce() {
+        this.start();
+        assertTrue(this.bot.sendChatMessage("refused"));
+        assertTrue(this.bot.sendChatMessage("accepted"));
+        final ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+        verify(this.client).sendMessage(any(), eq("accepted"), nonce.capture(), any());
+        final Optional<String> answered = Optional.of(nonce.getValue());
+        this.twitchAnswers(Optional.of("id"), answered);
+        this.twitchAnswers(Optional.of("id"), Optional.empty());
+        this.twitchNotices("msg_duplicate", "Your message is identical.");
+        assertEquals(List.of("streamer: accepted"), this.messages);
+    }
+
+    @Test
     void messageFromAnEndedConnectionIsReportedAndNotShownByTheNextJoin() {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));
@@ -198,9 +214,9 @@ class BotTest {
                         WebsocketConnectionState.CONNECTED,
                         WebsocketConnectionState.LOST,
                         this.client));
-        assertEquals(List.of(Bot.NOT_SENT), this.errors);
+        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
         assertTrue(this.bot.sendChatMessage("next"));
-        this.twitchAccepts(); // the join
+        this.twitchAnswers(Optional.empty(), Optional.empty()); // the join
         assertTrue(this.messages.isEmpty());
         this.twitchAccepts();
         assertEquals(List.of("streamer: next"), this.messages);
@@ -223,7 +239,7 @@ class BotTest {
         timeout.run();
         this.twitchAccepts();
         assertTrue(this.messages.isEmpty());
-        assertEquals(List.of(Bot.NOT_SENT), this.errors);
+        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
     }
 
     private void twitchAccepts() {
@@ -231,8 +247,21 @@ class BotTest {
     }
 
     private static void twitchAccepts(final Map<Class<?>, Consumer<Object>> listeners) {
+        twitchAnswers(listeners, Optional.of(UUID.randomUUID().toString()), Optional.empty());
+    }
+
+    private void twitchAnswers(final Optional<String> id, final Optional<String> nonce) {
+        twitchAnswers(this.listeners, id, nonce);
+    }
+
+    private static void twitchAnswers(
+            final Map<Class<?>, Consumer<Object>> listeners,
+            final Optional<String> id,
+            final Optional<String> nonce) {
         final UserStateEvent event = mock(UserStateEvent.class, RETURNS_DEEP_STUBS);
         when(event.getChannel().getName()).thenReturn("streamer");
+        when(event.getMessageEvent().getMessageId()).thenReturn(id);
+        when(event.getMessageEvent().getNonce()).thenReturn(nonce);
         listeners.get(UserStateEvent.class).accept(event);
     }
 
@@ -247,7 +276,7 @@ class BotTest {
     @Test
     void messageTwitchDoesNotQueueIsReportedAndNotEchoed() {
         this.start();
-        when(this.client.sendMessage("streamer", "lost")).thenReturn(false);
+        when(this.client.sendMessage(eq("streamer"), eq("lost"), any(), any())).thenReturn(false);
         assertFalse(this.bot.sendChatMessage("lost"));
         assertTrue(this.messages.isEmpty());
         assertEquals(List.of(Bot.NOT_SENT), this.errors);
@@ -285,7 +314,7 @@ class BotTest {
         this.start();
         when(this.client.getState()).thenReturn(state);
         assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         assertTrue(this.messages.isEmpty());
         assertTrue(this.errors.getFirst().contains("not connected"));
     }
@@ -295,7 +324,7 @@ class BotTest {
         this.start();
         when(this.client.isChannelJoined("streamer")).thenReturn(false);
         assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         assertTrue(this.messages.isEmpty());
         assertTrue(this.errors.getFirst().contains("not connected"));
     }
@@ -304,7 +333,7 @@ class BotTest {
     void unauthorizedMessagesAreRejected() {
         assertFalse(this.bot.sendChatMessage("lost"));
         assertTrue(this.errors.getFirst().contains("not authorised"));
-        verify(this.client, never()).sendMessage(any(), any());
+        verify(this.client, never()).sendMessage(any(), any(), any(), any());
     }
 
     @Test
@@ -312,7 +341,7 @@ class BotTest {
         this.start();
         doThrow(new IllegalStateException("offline"))
                 .when(this.client)
-                .sendMessage("streamer", "lost");
+                .sendMessage(eq("streamer"), eq("lost"), any(), any());
         assertFalse(this.bot.sendChatMessage("lost"));
         assertTrue(this.messages.isEmpty());
         assertTrue(this.errors.getFirst().contains("Could not send"));
@@ -326,7 +355,7 @@ class BotTest {
         this.bot.checkLogin();
         assertEquals(List.of("login expired"), this.sessionEvents);
         assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         assertTrue(this.messages.isEmpty());
         assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
     }
@@ -344,7 +373,7 @@ class BotTest {
         this.runQueuedTasks();
         assertEquals(List.of("login expired"), this.sessionEvents);
         assertFalse(this.bot.sendChatMessage("anonymous"));
-        verify(this.client, never()).sendMessage("streamer", "anonymous");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("anonymous"), any(), any());
     }
 
     @Test
@@ -392,7 +421,7 @@ class BotTest {
         assertEquals(List.of("login expired"), this.sessionEvents);
         assertEquals("expired", login.getAccessToken());
         assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         verify(this.client, never()).reconnect();
         assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
     }
@@ -464,7 +493,7 @@ class BotTest {
         assertTrue(this.sessionEvents.isEmpty(), "a 429 or a 5xx must not ask for a new login");
         verify(this.client, never()).reconnect();
         assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage("streamer", "lost");
+        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         assertEquals("expired", login.getAccessToken());
         this.renewalAnswer.set(Renewal.renewed(liveLogin("fresh", "refresh-two")));
         this.bot.checkLogin();
@@ -498,7 +527,7 @@ class BotTest {
                 () -> this.sessionEvents.add("login expired"));
         when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         when(this.client.isChannelJoined("streamer")).thenReturn(true);
-        when(this.client.sendMessage(any(), any())).thenReturn(true);
+        when(this.client.sendMessage(any(), any(), any(), any())).thenReturn(true);
         assertTrue(entered.await(2, TimeUnit.SECONDS), "the start-up check must renew the login");
         renewingBot.checkLogin();
         assertEquals(1, calls.get(), "a second check must not spend the refresh token again");
@@ -881,7 +910,7 @@ class BotTest {
         capture(nextClient, nextListeners);
         when(nextClient.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         when(nextClient.isChannelJoined("streamer")).thenReturn(true);
-        when(nextClient.sendMessage(any(), any())).thenReturn(true);
+        when(nextClient.sendMessage(any(), any(), any(), any())).thenReturn(true);
         // One thread runs the start-up login check before the empty task below.
         final ScheduledThreadPoolExecutor nextExecutor = new ScheduledThreadPoolExecutor(1);
         final Bot next =
@@ -898,9 +927,8 @@ class BotTest {
         assertTrue(next.sendChatMessage("hello"));
         assertFalse(this.bot.sendChatMessage("twice"));
         this.bot.receiveMessage("viewer", "shown twice");
-        verify(this.client, never()).sendMessage(any(), any());
+        verify(this.client, never()).sendMessage(any(), any(), any(), any());
         assertTrue(this.messages.isEmpty());
-        twitchAccepts(nextListeners); // the join
         twitchAccepts(nextListeners);
         assertEquals(List.of("streamer: hello"), this.messages);
         closing.countDown();

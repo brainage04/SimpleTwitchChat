@@ -23,6 +23,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,9 +53,10 @@ public class Bot {
     // https://dev.twitch.tv/docs/authentication/validate-tokens/
     static final Duration LOGIN_CHECK_PERIOD = Duration.ofHours(1);
 
-    // Twitch answers an accepted message with USERSTATE and a refused one with a msg_ notice, in
-    // the
-    // order they were sent: https://dev.twitch.tv/docs/chat/irc/#irc-command-reference
+    static final String NOT_CONFIRMED =
+            "Twitch did not confirm your message. Your Twitch chat shows whether it arrived.";
+
+    /** How the ids of notices about a refused message start. */
     private static final String REFUSED_MESSAGE = "msg_";
 
     // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
@@ -72,13 +74,13 @@ public class Bot {
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
     private final Deque<Unanswered> unanswered = new ArrayDeque<>();
+    private String lastAccepted;
     private TwitchChat client;
     private String username;
     private OAuth2Credential credential;
     private Runnable connectionLost;
     private Runnable loginExpired;
     private boolean loginConfirmed;
-    private boolean joinAnswered;
     private boolean renewedDuringConnect;
     private boolean building;
     private volatile boolean closed;
@@ -204,8 +206,7 @@ public class Bot {
                 ChannelMessageEvent.class,
                 event -> this.receiveMessage(event.getUser().getName(), event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
-        events.onEvent(
-                UserStateEvent.class, event -> this.messageAccepted(event.getChannel().getName()));
+        events.onEvent(UserStateEvent.class, this::receiveUserState);
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
         synchronized (this) {
             if (this.closed) {
@@ -259,17 +260,30 @@ public class Bot {
         this.errors.accept("Twitch: " + plainText(event.getMessage()));
     }
 
-    private void messageAccepted(final String channel) {
+    /**
+     * Shows a sent message. Only a USERSTATE that answers a message has an id, the answer to a join
+     * has none, and Twitch may repeat an answer: https://dev.twitch.tv/docs/chat/irc/
+     */
+    private void receiveUserState(final UserStateEvent event) {
+        final Optional<String> id = event.getMessageEvent().getMessageId();
+        final Optional<String> nonce = event.getMessageEvent().getNonce();
         final String sender;
-        final Unanswered accepted;
+        Unanswered accepted = null;
         synchronized (this) {
-            if (!this.isOwnChannel(channel)) {
+            if (id.isEmpty()
+                    || id.get().equals(this.lastAccepted)
+                    || !this.isOwnChannel(event.getChannel().getName())) {
                 return;
             }
+            this.lastAccepted = id.get();
             sender = this.username;
-            // Each connection joins the channel first, which Twitch answers with USERSTATE too.
-            accepted = this.joinAnswered ? this.unanswered.poll() : null;
-            this.joinAnswered = true;
+            for (final Unanswered sent : this.unanswered) {
+                if (nonce.isEmpty() || nonce.get().equals(sent.nonce())) {
+                    accepted = sent;
+                    break;
+                }
+            }
+            this.unanswered.remove(accepted);
         }
         if (accepted != null) {
             this.messages.accept(plainText(sender), plainText(accepted.text()));
@@ -278,11 +292,11 @@ public class Bot {
 
     private void answerTimedOut(final Unanswered message) {
         synchronized (this) {
-            if (this.closed || !this.unanswered.removeIf(sent -> sent == message)) {
+            if (this.closed || !this.unanswered.remove(message)) {
                 return;
             }
         }
-        this.errors.accept(NOT_SENT);
+        this.errors.accept(NOT_CONFIRMED);
     }
 
     private boolean isOwnChannel(final String channel) {
@@ -309,12 +323,11 @@ public class Bot {
     private void connectionEnded() {
         final boolean unknown;
         synchronized (this) {
-            this.joinAnswered = false;
             unknown = !this.closed && !this.unanswered.isEmpty();
             this.unanswered.clear();
         }
         if (unknown) {
-            this.errors.accept(NOT_SENT);
+            this.errors.accept(NOT_CONFIRMED);
         }
     }
 
@@ -462,11 +475,11 @@ public class Bot {
             return false;
         }
         try {
-            if (!this.client.sendMessage(this.username, message)) {
+            final Unanswered sent = new Unanswered(UUID.randomUUID().toString(), message);
+            if (!this.client.sendMessage(this.username, message, sent.nonce(), null)) {
                 this.errors.accept(NOT_SENT);
                 return false;
             }
-            final Unanswered sent = new Unanswered(message);
             this.unanswered.add(sent);
             this.executor.schedule(
                     () -> this.answerTimedOut(sent), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
@@ -559,7 +572,7 @@ public class Bot {
                 });
     }
 
-    private record Unanswered(String text) {}
+    private record Unanswered(String nonce, String text) {}
 
     private static final class ConnectionBackoff implements IBackoffStrategy {
         private final IBackoffStrategy delegate = ExponentialBackoffStrategy.builder().build();
