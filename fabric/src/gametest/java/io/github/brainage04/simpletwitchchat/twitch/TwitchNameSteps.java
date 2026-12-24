@@ -10,7 +10,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ARGB;
 
-/** The Twitch name in chat was once dark purple, with a contrast of 2.16 to the chat box. */
 @SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class TwitchNameSteps {
     private static final String NAME = "[riverside_live]";

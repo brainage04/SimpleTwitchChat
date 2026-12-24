@@ -81,11 +81,15 @@ class BotTest {
 
     @BeforeEach
     void captureListeners() {
-        final var events = this.client.getEventManager();
+        capture(this.client, this.listeners);
+    }
+
+    private static void capture(
+            final TwitchChat chat, final Map<Class<?>, Consumer<Object>> listeners) {
+        final var events = chat.getEventManager();
         doAnswer(
                         invocation -> {
-                            this.listeners.put(
-                                    invocation.getArgument(0), invocation.getArgument(1));
+                            listeners.put(invocation.getArgument(0), invocation.getArgument(1));
                             return null;
                         })
                 .when(events)
@@ -118,6 +122,7 @@ class BotTest {
         when(this.client.isChannelJoined("streamer")).thenReturn(true);
         when(this.client.sendMessage(any(), any())).thenReturn(true);
         this.runQueuedTasks();
+        this.twitchAccepts(); // the join
     }
 
     private static OAuth2Credential liveLogin(final String accessToken, final String refreshToken) {
@@ -164,11 +169,9 @@ class BotTest {
         assertTrue(this.errors.isEmpty());
     }
 
-    /** The mod once showed a message in chat that Twitch refused. */
     @Test
     void onlyMessagesThatTwitchAcceptsAreShown() {
         this.start();
-        this.twitchAccepts(); // Twitch answers a join the same way.
         assertTrue(this.bot.sendChatMessage("one"));
         assertTrue(this.bot.sendChatMessage("one"));
         assertTrue(this.bot.sendChatMessage("two"));
@@ -183,6 +186,24 @@ class BotTest {
                         "Twitch: Your message is identical.",
                         "Twitch: This room is now in slow mode."),
                 this.errors);
+    }
+
+    @Test
+    void messageFromAnEndedConnectionIsReportedAndNotShownByTheNextJoin() {
+        this.start();
+        assertTrue(this.bot.sendChatMessage("lost"));
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTED,
+                        WebsocketConnectionState.LOST,
+                        this.client));
+        assertEquals(List.of(Bot.NOT_SENT), this.errors);
+        assertTrue(this.bot.sendChatMessage("next"));
+        this.twitchAccepts(); // the join
+        assertTrue(this.messages.isEmpty());
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: next"), this.messages);
     }
 
     @Test
@@ -206,9 +227,13 @@ class BotTest {
     }
 
     private void twitchAccepts() {
+        twitchAccepts(this.listeners);
+    }
+
+    private static void twitchAccepts(final Map<Class<?>, Consumer<Object>> listeners) {
         final UserStateEvent event = mock(UserStateEvent.class, RETURNS_DEEP_STUBS);
         when(event.getChannel().getName()).thenReturn("streamer");
-        this.fire(UserStateEvent.class, event);
+        listeners.get(UserStateEvent.class).accept(event);
     }
 
     private void twitchNotices(final String id, final String text) {
@@ -852,6 +877,8 @@ class BotTest {
                 .close();
         assertTimeoutPreemptively(Duration.ofMillis(200), this.bot::close);
         final TwitchChat nextClient = mock(TwitchChat.class, RETURNS_DEEP_STUBS);
+        final Map<Class<?>, Consumer<Object>> nextListeners = new HashMap<>();
+        capture(nextClient, nextListeners);
         when(nextClient.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         when(nextClient.isChannelJoined("streamer")).thenReturn(true);
         when(nextClient.sendMessage(any(), any())).thenReturn(true);
@@ -873,6 +900,9 @@ class BotTest {
         this.bot.receiveMessage("viewer", "shown twice");
         verify(this.client, never()).sendMessage(any(), any());
         assertTrue(this.messages.isEmpty());
+        twitchAccepts(nextListeners); // the join
+        twitchAccepts(nextListeners);
+        assertEquals(List.of("streamer: hello"), this.messages);
         closing.countDown();
         verify(this.client, timeout(2000)).close();
         assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));

@@ -78,6 +78,7 @@ public class Bot {
     private Runnable connectionLost;
     private Runnable loginExpired;
     private boolean loginConfirmed;
+    private boolean joinAnswered;
     private boolean renewedDuringConnect;
     private boolean building;
     private volatile boolean closed;
@@ -266,8 +267,9 @@ public class Bot {
                 return;
             }
             sender = this.username;
-            // Joining a channel sends USERSTATE too, when nothing is unanswered.
-            accepted = this.unanswered.poll();
+            // Each connection joins the channel first, which Twitch answers with USERSTATE too.
+            accepted = this.joinAnswered ? this.unanswered.poll() : null;
+            this.joinAnswered = true;
         }
         if (accepted != null) {
             this.messages.accept(plainText(sender), plainText(accepted.text()));
@@ -289,6 +291,7 @@ public class Bot {
 
     private void connectionChanged(final ChatConnectionStateEvent event) {
         if (event.getState() != WebsocketConnectionState.CONNECTED) {
+            this.connectionEnded();
             return;
         }
         synchronized (this) {
@@ -299,6 +302,19 @@ public class Bot {
             // invalid (TwitchChat.java:351-354), so a connection says nothing about the login.
             this.loginConfirmed = false;
             this.executor.execute(this::checkLogin);
+        }
+    }
+
+    /** A new connection does not answer what went out on the old one. */
+    private void connectionEnded() {
+        final boolean unknown;
+        synchronized (this) {
+            this.joinAnswered = false;
+            unknown = !this.closed && !this.unanswered.isEmpty();
+            this.unanswered.clear();
+        }
+        if (unknown) {
+            this.errors.accept(NOT_SENT);
         }
     }
 
