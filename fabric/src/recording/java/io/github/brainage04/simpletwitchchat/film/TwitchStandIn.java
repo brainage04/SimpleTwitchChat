@@ -17,6 +17,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -211,15 +212,23 @@ public final class TwitchStandIn {
     }
 
     private void hear(final String line) {
-        final String[] words = line.split(" ", 3);
+        // A message can start with tags: @client-nonce=... PRIVMSG #channel :text
+        final boolean tagged = line.startsWith("@");
+        final String tags = tagged ? line.substring(1, line.indexOf(' ')) : "";
+        final String[] words =
+                (tagged ? line.substring(line.indexOf(' ') + 1) : line).split(" ", 3);
         switch (words[0].toUpperCase(Locale.ROOT)) {
             case "PING" -> this.send(":tmi.twitch.tv PONG tmi.twitch.tv");
             case "NICK" -> this.send(":tmi.twitch.tv 001 %s :Welcome, GLHF!".formatted(words[1]));
+            case "JOIN" -> this.send(":tmi.twitch.tv USERSTATE #" + CHANNEL);
             case "PRIVMSG" -> {
                 final String reason = this.refusal;
                 this.refusal = null;
                 if (reason == null) {
                     this.received.add(words[2].substring(1));
+                    this.send(
+                            "@%s;id=%s :tmi.twitch.tv USERSTATE #%s"
+                                    .formatted(tags, UUID.randomUUID(), CHANNEL));
                 } else {
                     this.send(
                             "@msg-id=msg_duplicate :tmi.twitch.tv NOTICE #%s :%s"

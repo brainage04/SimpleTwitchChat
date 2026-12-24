@@ -2,6 +2,11 @@ plugins {
 	id 'info.solidsoft.pitest' version '1.19.0'
 }
 
+clientGameTestRecorder {
+	// The login asks Twitch once a second by the real clock.
+	realPace = true
+}
+
 dependencies {
 	implementation files(configurations.twitchLibraries)
 	configurations.twitchLibraries.resolvedConfiguration.resolvedArtifacts.each { artifact ->

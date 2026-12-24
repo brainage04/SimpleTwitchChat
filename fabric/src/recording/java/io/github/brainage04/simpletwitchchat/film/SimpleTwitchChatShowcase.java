@@ -95,13 +95,12 @@ public final class SimpleTwitchChatShowcase {
                 () -> {
                     this.say("Hi viewers!");
                     ClientGameTestCommands.awaitChat(this.context, "> Hi viewers!");
-                    this.rest(24);
                 });
 
         this.stage(
                 "twitch.login",
                 "Log in to Twitch",
-                "Open the link in your chat and approve it in your browser",
+                "Copy the link from your chat and approve it in your browser",
                 () -> {
                     // The prompt a player gets on joining. This stage starts with an empty chat.
                     this.context.runOnClient(client -> InstalledChatbot.onJoin());
@@ -126,15 +125,13 @@ public final class SimpleTwitchChatShowcase {
                 "Read Twitch chat while you play",
                 "Viewers' messages appear in the game's chat",
                 () -> {
-                    this.rest(8);
                     this.viewer("MossyPebble", "hello from Twitch!");
                     this.rest(16);
                     this.viewer("LanternFox", "love the cabin");
                     this.rest(16);
                     this.viewer("MossyPebble", "what are you building next?");
-                    this.rest(24);
                 });
-        this.stage(
+        this.nextStage(
                 "twitch.send",
                 "Answer from the game",
                 "/twc or /twitchchat sends one message to Twitch",
@@ -143,9 +140,8 @@ public final class SimpleTwitchChatShowcase {
                     this.onTwitch("A lighthouse!");
                     this.rest(12);
                     this.viewer("LanternFox", "yes!!");
-                    this.rest(24);
                 });
-        this.stage(
+        this.nextStage(
                 "twitch.refused",
                 "See why Twitch refused a message",
                 "Such as the same message twice in a row",
@@ -156,7 +152,6 @@ public final class SimpleTwitchChatShowcase {
                                             + " previous one you sent, less than 30 seconds ago.");
                     this.command("/twc A lighthouse!");
                     ClientGameTestCommands.awaitChat(this.context, "Twitch: Your message was not");
-                    this.rest(24);
                 });
         this.stage(
                 "twitch.default",
@@ -168,7 +163,6 @@ public final class SimpleTwitchChatShowcase {
                     this.rest(12);
                     this.say("No commands needed now");
                     this.onTwitch("No commands needed now");
-                    this.rest(24);
                 });
         this.stage(
                 "minecraft.default",
@@ -180,7 +174,6 @@ public final class SimpleTwitchChatShowcase {
                     this.rest(12);
                     this.say("Back on the server");
                     ClientGameTestCommands.awaitChat(this.context, "> Back on the server");
-                    this.rest(24);
                 });
         TwitchStandIn.get().awaitApproval();
         this.stage(
@@ -190,13 +183,18 @@ public final class SimpleTwitchChatShowcase {
                 () -> {
                     this.command("/regenerateauthurl");
                     ClientGameTestCommands.awaitChat(this.context, "you must authorise");
-                    this.rest(24);
                 });
     }
 
     private void stage(
             final String id, final String title, final String subtitle, final Runnable action) {
         ClientGameTestCommands.clearChat(this.context);
+        this.nextStage(id, title, subtitle, action);
+    }
+
+    /** A scene that answers what the chat already shows. */
+    private void nextStage(
+            final String id, final String title, final String subtitle, final Runnable action) {
         ClientGameTestStages.markStage(id);
         ClientGameTestRecorder.showStep(this.context, id, title, subtitle);
         action.run();
