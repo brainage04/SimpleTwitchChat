@@ -7,6 +7,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
+import io.github.brainage04.simpletwitchchat.twitch.TwitchNameSteps;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -45,6 +46,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
                         SimpleTwitchChatFilm.showDefaultChat(context, false);
 
                         assertUnauthorizedDelivery(context);
+                        TwitchNameSteps.run(context);
                     } finally {
                         InstalledChatbot.close();
                         context.runOnClient(client -> client.setScreenAndShow(null));

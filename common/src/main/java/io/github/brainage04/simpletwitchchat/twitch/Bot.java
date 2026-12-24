@@ -40,6 +40,10 @@ public class Bot {
     static final String NOT_SENT = "Could not send your Twitch message. Please try again shortly.";
     static final String CLOSE_FAILED = "Could not close Twitch chat cleanly.";
     static final int CONNECTION_RETRIES = 8;
+
+    /** A light tint of Twitch's purple. The brand purple is too dark on the chat box. */
+    private static final int TWITCH_NAME_COLOUR = 0xBF94FF;
+
     // Twitch requires apps to validate a user token at start and hourly after that:
     // https://dev.twitch.tv/docs/authentication/validate-tokens/
     static final Duration LOGIN_CHECK_PERIOD = Duration.ofHours(1);
@@ -472,7 +476,7 @@ public class Bot {
                 Component.empty()
                         .append(
                                 Component.literal("[%s] ".formatted(username))
-                                        .withStyle(ChatFormatting.DARK_PURPLE))
+                                        .withColor(TWITCH_NAME_COLOUR))
                         .append(message));
     }
 
