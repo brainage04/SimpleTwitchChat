@@ -230,10 +230,14 @@ public final class SimpleTwitchChatShowcase {
     }
 
     private void typeAndSend(final String text) {
-        for (final char letter : text.toCharArray()) {
-            this.context.getInput().typeChar(letter);
-            this.context.waitTicks(LETTER_TICKS);
-        }
+        // One letter changes too few pixels for the check on frozen pictures.
+        ClientGameTestStages.hold(
+                () -> {
+                    for (final char letter : text.toCharArray()) {
+                        this.context.getInput().typeChar(letter);
+                        this.context.waitTicks(LETTER_TICKS);
+                    }
+                });
         this.press(InputConstants.KEY_RETURN);
         this.context.waitForScreen(null);
     }
