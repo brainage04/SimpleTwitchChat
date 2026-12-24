@@ -79,7 +79,6 @@ public class Bot {
     private final Deque<String> waiting = new ArrayDeque<>();
 
     private Outgoing underWay;
-    private int overdueAnswers;
     private final Set<String> acceptedIds = new HashSet<>();
     private TwitchChat client;
     private String username;
@@ -259,7 +258,7 @@ public class Bot {
                 return;
             }
             final String id = event.getMsgId();
-            if (id != null && id.startsWith(REFUSED_MESSAGE) && !this.isOverdueAnswer()) {
+            if (id != null && id.startsWith(REFUSED_MESSAGE)) {
                 this.underWay = null;
                 this.sendNext();
             }
@@ -283,9 +282,7 @@ public class Bot {
                 return;
             }
             if (this.underWay == null
-                    || (nonce.isPresent()
-                            ? !nonce.get().equals(this.underWay.nonce())
-                            : this.isOverdueAnswer())) {
+                    || nonce.isPresent() && !nonce.get().equals(this.underWay.nonce())) {
                 return;
             }
             sender = this.username;
@@ -296,25 +293,21 @@ public class Bot {
         this.messages.accept(plainText(sender), plainText(accepted));
     }
 
+    /**
+     * A late answer could be taken for the answer to the next message, so the chat reconnects.
+     * Until the new connection has checked the login, nothing is sent.
+     */
     private void answerTimedOut(final Outgoing message) {
+        final TwitchChat unanswering;
         synchronized (this) {
             if (this.closed || this.underWay != message) {
                 return;
             }
-            this.underWay = null;
-            this.overdueAnswers++;
-            this.sendNext();
+            this.loginConfirmed = false;
+            unanswering = this.client;
         }
-        this.errors.accept(NOT_CONFIRMED);
-    }
-
-    /** An answer that names no message may belong to one that was given up. */
-    private boolean isOverdueAnswer() {
-        if (this.overdueAnswers == 0) {
-            return false;
-        }
-        this.overdueAnswers--;
-        return true;
+        this.connectionEnded();
+        this.reconnect(unanswering);
     }
 
     private void sendNext() {
@@ -372,7 +365,6 @@ public class Bot {
             unsent = !this.waiting.isEmpty();
             this.underWay = null;
             this.waiting.clear();
-            this.overdueAnswers = 0;
         }
         if (unconfirmed) {
             this.errors.accept(NOT_CONFIRMED);
@@ -495,8 +487,7 @@ public class Bot {
         try {
             chat.reconnect();
         } catch (RuntimeException exception) {
-            SimpleTwitchChat.LOGGER.warn(
-                    "Reconnecting Twitch chat after a renewal failed.", exception);
+            SimpleTwitchChat.LOGGER.warn("Reconnecting Twitch chat failed.", exception);
         }
     }
 

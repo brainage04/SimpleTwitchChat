@@ -249,12 +249,21 @@ class BotTest {
                                 .orElseThrow();
         assertTrue(timeout.getDelay(TimeUnit.SECONDS) <= Bot.ANSWER_TIMEOUT.toSeconds());
         timeout.run();
+        verify(this.client).reconnect();
+        assertFalse(this.bot.sendChatMessage("too early"));
+        this.twitchAccepts(); // the late answer
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
         assertTrue(this.bot.sendChatMessage("next"));
-        this.twitchAccepts(); // the late answer to the first message
         assertTrue(this.messages.isEmpty());
         this.twitchAccepts();
         assertEquals(List.of("streamer: next"), this.messages);
-        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
+        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_CONNECTED), this.errors);
     }
 
     private void twitchAccepts() {
