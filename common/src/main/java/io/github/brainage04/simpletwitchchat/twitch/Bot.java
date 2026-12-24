@@ -311,7 +311,7 @@ public class Bot {
     }
 
     private void sendNext() {
-        while (this.underWay == null && !this.waiting.isEmpty()) {
+        while (this.loginConfirmed && this.underWay == null && !this.waiting.isEmpty()) {
             if (!this.submit(this.waiting.poll())) {
                 this.errors.accept(NOT_SENT);
             }
@@ -355,23 +355,13 @@ public class Bot {
 
     /** A new connection does not answer what went out on the old one. */
     private void connectionEnded() {
-        final boolean unconfirmed;
-        final boolean unsent;
         synchronized (this) {
-            if (this.closed) {
+            if (this.closed || this.underWay == null) {
                 return;
             }
-            unconfirmed = this.underWay != null;
-            unsent = !this.waiting.isEmpty();
             this.underWay = null;
-            this.waiting.clear();
         }
-        if (unconfirmed) {
-            this.errors.accept(NOT_CONFIRMED);
-        }
-        if (unsent) {
-            this.errors.accept(NOT_SENT);
-        }
+        this.errors.accept(NOT_CONFIRMED);
     }
 
     void checkLogin() {
@@ -419,6 +409,7 @@ public class Bot {
     private synchronized void confirmLogin(final OAuth2Credential checked) {
         if (!this.closed && this.credential == checked) {
             this.loginConfirmed = true;
+            this.sendNext();
         }
     }
 
@@ -453,6 +444,10 @@ public class Bot {
                 }
                 case REFUSED -> {
                     this.loginConfirmed = false;
+                    if (!this.waiting.isEmpty()) {
+                        this.waiting.clear();
+                        this.errors.accept(NOT_SENT);
+                    }
                     expired = this.loginExpired;
                     this.loginExpired = null;
                 }

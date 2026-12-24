@@ -226,18 +226,26 @@ class BotTest {
                         WebsocketConnectionState.CONNECTED,
                         WebsocketConnectionState.LOST,
                         this.client));
-        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_SENT), this.errors);
-        assertTrue(this.bot.sendChatMessage("next"));
+        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
         this.twitchAnswers(Optional.empty(), Optional.empty()); // the join
         assertTrue(this.messages.isEmpty());
         this.twitchAccepts();
-        assertEquals(List.of("streamer: next"), this.messages);
+        assertEquals(List.of("streamer: waiting"), this.messages);
     }
 
     @Test
     void messageThatTwitchNeverAnswersIsReported() throws Exception {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("next"));
+        assertTrue(this.bot.sendChatMessage("last"));
         final RunnableScheduledFuture<?> timeout =
                 (RunnableScheduledFuture<?>)
                         this.executor.getQueue().stream()
@@ -259,10 +267,10 @@ class BotTest {
                         WebsocketConnectionState.CONNECTED,
                         this.client));
         this.runQueuedTasks();
-        assertTrue(this.bot.sendChatMessage("next"));
         assertTrue(this.messages.isEmpty());
         this.twitchAccepts();
-        assertEquals(List.of("streamer: next"), this.messages);
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: next", "streamer: last"), this.messages);
         assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_CONNECTED), this.errors);
     }
 
