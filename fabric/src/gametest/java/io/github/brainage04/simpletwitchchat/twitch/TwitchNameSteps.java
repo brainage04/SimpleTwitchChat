@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.ARGB;
 
 /** The Twitch name in chat was once dark purple, with a contrast of 2.16 to the chat box. */
@@ -42,67 +43,49 @@ public final class TwitchNameSteps {
         final Path picture = context.takeScreenshot("simpletwitchchat-name");
         try (InputStream input = Files.newInputStream(picture);
                 NativeImage image = NativeImage.read(input)) {
-            final double contrast =
-                    context.computeOnClient(
-                            client -> {
-                                final int nameEnd = CHAT_TEXT_X + client.font.width(NAME);
-                                final int messageEnd = CHAT_TEXT_X + client.font.width(MESSAGE);
-                                final int bottom =
-                                        client.getWindow().getGuiScaledHeight() - CHAT_BOTTOM;
-                                final int top = bottom - client.font.lineHeight;
-                                final int scale = client.getWindow().getGuiScale();
-                                final double name =
-                                        luminance(
-                                                image,
-                                                CHAT_TEXT_X,
-                                                nameEnd,
-                                                top,
-                                                bottom,
-                                                scale,
-                                                true);
-                                final double box =
-                                        luminance(
-                                                image,
-                                                messageEnd + CHAT_TEXT_X,
-                                                2 * messageEnd,
-                                                top,
-                                                bottom,
-                                                scale,
-                                                false);
-                                return (name + CONTRAST_OFFSET) / (box + CONTRAST_OFFSET);
-                            });
-            if (contrast < MINIMUM_CONTRAST) {
-                throw new AssertionError(
-                        "Expected the Twitch name to be readable on the chat box, but its contrast is "
-                                + contrast);
-            }
+            context.runOnClient(client -> check(image, client));
         } catch (IOException failure) {
             throw new AssertionError("Expected a readable screenshot at " + picture, failure);
         }
     }
 
-    /** The brightest pixel's luminance, which is the text's, or the average of all pixels. */
-    private static double luminance(
-            final NativeImage image,
-            final int left,
-            final int right,
-            final int top,
-            final int bottom,
-            final int scale,
-            final boolean brightest) {
-        double highest = 0.0;
-        double sum = 0.0;
-        for (int x = left * scale; x < right * scale; x++) {
-            for (int y = top * scale; y < bottom * scale; y++) {
-                final int pixel = image.getPixel(x, y);
-                final double luminance =
-                        0.2126 * ARGB.srgbToLinearChannel(ARGB.red(pixel))
-                                + 0.7152 * ARGB.srgbToLinearChannel(ARGB.green(pixel))
-                                + 0.0722 * ARGB.srgbToLinearChannel(ARGB.blue(pixel));
-                highest = Math.max(highest, luminance);
-                sum += luminance;
+    private static void check(final NativeImage image, final Minecraft client) {
+        final int scale = client.getWindow().getGuiScale();
+        final int bottom = client.getWindow().getGuiScaledHeight() - CHAT_BOTTOM;
+        final int top = bottom - client.font.lineHeight;
+        final int messageEnd = CHAT_TEXT_X + client.font.width(MESSAGE);
+
+        int name = 0;
+        for (int x = CHAT_TEXT_X; x < CHAT_TEXT_X + client.font.width(NAME); x++) {
+            for (int y = top; y < bottom; y++) {
+                final int pixel = image.getPixel(x * scale, y * scale);
+                name = luminance(pixel) > luminance(name) ? pixel : name;
             }
         }
-        return brightest ? highest : sum / ((right - left) * scale * (bottom - top) * scale);
+        double box = 0.0;
+        for (int x = messageEnd + CHAT_TEXT_X; x < 2 * messageEnd; x++) {
+            for (int y = top; y < bottom; y++) {
+                box += luminance(image.getPixel(x * scale, y * scale));
+            }
+        }
+        box /= (messageEnd - CHAT_TEXT_X) * (bottom - top);
+
+        final double contrast = (luminance(name) + CONTRAST_OFFSET) / (box + CONTRAST_OFFSET);
+        final boolean purple =
+                ARGB.blue(name) > ARGB.red(name) && ARGB.red(name) > ARGB.green(name);
+        if (contrast < MINIMUM_CONTRAST || !purple) {
+            throw new AssertionError(
+                    "Expected a purple Twitch name that is readable on the chat box, but it is "
+                            + Integer.toHexString(name)
+                            + " with a contrast of "
+                            + contrast);
+        }
+    }
+
+    // https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+    private static double luminance(final int pixel) {
+        return 0.2126 * ARGB.srgbToLinearChannel(ARGB.red(pixel))
+                + 0.7152 * ARGB.srgbToLinearChannel(ARGB.green(pixel))
+                + 0.0722 * ARGB.srgbToLinearChannel(ARGB.blue(pixel));
     }
 }
