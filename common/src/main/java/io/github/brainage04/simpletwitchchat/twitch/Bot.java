@@ -21,8 +21,10 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -56,7 +58,6 @@ public class Bot {
     static final String NOT_CONFIRMED =
             "Twitch did not confirm your message. Your Twitch chat shows whether it arrived.";
 
-    /** How the ids of notices about a refused message start. */
     private static final String REFUSED_MESSAGE = "msg_";
 
     // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
@@ -73,8 +74,12 @@ public class Bot {
     private final BiConsumer<String, String> messages;
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
-    private final Deque<Unanswered> unanswered = new ArrayDeque<>();
-    private String lastAccepted;
+
+    /** A refusal does not name its message, so only one message is under way at a time. */
+    private final Deque<String> waiting = new ArrayDeque<>();
+
+    private Outgoing underWay;
+    private final Set<String> acceptedIds = new HashSet<>();
     private TwitchChat client;
     private String username;
     private OAuth2Credential credential;
@@ -254,7 +259,8 @@ public class Bot {
             }
             final String id = event.getMsgId();
             if (id != null && id.startsWith(REFUSED_MESSAGE)) {
-                this.unanswered.poll();
+                this.underWay = null;
+                this.sendNext();
             }
         }
         this.errors.accept("Twitch: " + plainText(event.getMessage()));
@@ -268,35 +274,69 @@ public class Bot {
         final Optional<String> id = event.getMessageEvent().getMessageId();
         final Optional<String> nonce = event.getMessageEvent().getNonce();
         final String sender;
-        Unanswered accepted = null;
+        final String accepted;
         synchronized (this) {
             if (id.isEmpty()
-                    || id.get().equals(this.lastAccepted)
-                    || !this.isOwnChannel(event.getChannel().getName())) {
+                    || !this.isOwnChannel(event.getChannel().getName())
+                    || !this.acceptedIds.add(id.get())) {
                 return;
             }
-            this.lastAccepted = id.get();
-            sender = this.username;
-            for (final Unanswered sent : this.unanswered) {
-                if (nonce.isEmpty() || nonce.get().equals(sent.nonce())) {
-                    accepted = sent;
-                    break;
-                }
+            if (this.underWay == null
+                    || nonce.isPresent() && !nonce.get().equals(this.underWay.nonce())) {
+                return;
             }
-            this.unanswered.remove(accepted);
+            sender = this.username;
+            accepted = this.underWay.text();
+            this.underWay = null;
+            this.sendNext();
         }
-        if (accepted != null) {
-            this.messages.accept(plainText(sender), plainText(accepted.text()));
+        this.messages.accept(plainText(sender), plainText(accepted));
+    }
+
+    /**
+     * A late answer could be taken for the answer to the next message, so the chat reconnects.
+     * Until the new connection has checked the login, nothing is sent.
+     */
+    private void answerTimedOut(final Outgoing message) {
+        final TwitchChat unanswering;
+        synchronized (this) {
+            if (this.closed || this.underWay != message) {
+                return;
+            }
+            this.loginConfirmed = false;
+            unanswering = this.client;
+        }
+        this.connectionEnded();
+        this.reconnect(unanswering);
+    }
+
+    private boolean isReady() {
+        return this.loginConfirmed
+                && this.client.getState() == WebsocketConnectionState.CONNECTED
+                && this.client.isChannelJoined(this.username);
+    }
+
+    private void sendNext() {
+        while (this.underWay == null && !this.waiting.isEmpty() && this.isReady()) {
+            if (!this.submit(this.waiting.poll())) {
+                this.errors.accept(NOT_SENT);
+            }
         }
     }
 
-    private void answerTimedOut(final Unanswered message) {
-        synchronized (this) {
-            if (this.closed || !this.unanswered.remove(message)) {
-                return;
+    private boolean submit(final String message) {
+        final Outgoing outgoing = new Outgoing(UUID.randomUUID().toString(), message);
+        try {
+            if (!this.client.sendMessage(this.username, message, outgoing.nonce(), null)) {
+                return false;
             }
+        } catch (RuntimeException exception) {
+            return false;
         }
-        this.errors.accept(NOT_CONFIRMED);
+        this.underWay = outgoing;
+        this.executor.schedule(
+                () -> this.answerTimedOut(outgoing), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        return true;
     }
 
     private boolean isOwnChannel(final String channel) {
@@ -321,14 +361,13 @@ public class Bot {
 
     /** A new connection does not answer what went out on the old one. */
     private void connectionEnded() {
-        final boolean unknown;
         synchronized (this) {
-            unknown = !this.closed && !this.unanswered.isEmpty();
-            this.unanswered.clear();
+            if (this.closed || this.underWay == null) {
+                return;
+            }
+            this.underWay = null;
         }
-        if (unknown) {
-            this.errors.accept(NOT_CONFIRMED);
-        }
+        this.errors.accept(NOT_CONFIRMED);
     }
 
     void checkLogin() {
@@ -376,6 +415,7 @@ public class Bot {
     private synchronized void confirmLogin(final OAuth2Credential checked) {
         if (!this.closed && this.credential == checked) {
             this.loginConfirmed = true;
+            this.sendNext();
         }
     }
 
@@ -410,6 +450,10 @@ public class Bot {
                 }
                 case REFUSED -> {
                     this.loginConfirmed = false;
+                    if (!this.waiting.isEmpty()) {
+                        this.waiting.clear();
+                        this.errors.accept(NOT_SENT);
+                    }
                     expired = this.loginExpired;
                     this.loginExpired = null;
                 }
@@ -444,8 +488,7 @@ public class Bot {
         try {
             chat.reconnect();
         } catch (RuntimeException exception) {
-            SimpleTwitchChat.LOGGER.warn(
-                    "Reconnecting Twitch chat after a renewal failed.", exception);
+            SimpleTwitchChat.LOGGER.warn("Reconnecting Twitch chat failed.", exception);
         }
     }
 
@@ -468,26 +511,19 @@ public class Bot {
             this.errors.accept(NOT_AUTHORISED);
             return false;
         }
-        if (this.client.getState() != WebsocketConnectionState.CONNECTED
-                || !this.client.isChannelJoined(this.username)
-                || !this.loginConfirmed) {
+        if (!this.isReady()) {
             this.errors.accept(NOT_CONNECTED);
             return false;
         }
-        try {
-            final Unanswered sent = new Unanswered(UUID.randomUUID().toString(), message);
-            if (!this.client.sendMessage(this.username, message, sent.nonce(), null)) {
-                this.errors.accept(NOT_SENT);
-                return false;
-            }
-            this.unanswered.add(sent);
-            this.executor.schedule(
-                    () -> this.answerTimedOut(sent), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        if (this.underWay != null) {
+            this.waiting.add(message);
             return true;
-        } catch (RuntimeException exception) {
+        }
+        if (!this.submit(message)) {
             this.errors.accept(NOT_SENT);
             return false;
         }
+        return true;
     }
 
     public void close() {
@@ -572,7 +608,7 @@ public class Bot {
                 });
     }
 
-    private record Unanswered(String nonce, String text) {}
+    private record Outgoing(String nonce, String text) {}
 
     private static final class ConnectionBackoff implements IBackoffStrategy {
         private final IBackoffStrategy delegate = ExponentialBackoffStrategy.builder().build();

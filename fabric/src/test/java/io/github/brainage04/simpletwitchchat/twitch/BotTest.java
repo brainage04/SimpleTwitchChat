@@ -191,23 +191,35 @@ class BotTest {
     }
 
     @Test
-    void answersFindTheirMessageInAnyOrderAndCountOnce() {
+    void oneMessageIsUnderWayAtATimeAndEachAnswerCountsOnce() {
         this.start();
-        assertTrue(this.bot.sendChatMessage("refused"));
-        assertTrue(this.bot.sendChatMessage("accepted"));
-        final ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
-        verify(this.client).sendMessage(any(), eq("accepted"), nonce.capture(), any());
-        final Optional<String> answered = Optional.of(nonce.getValue());
-        this.twitchAnswers(Optional.of("id"), answered);
+        assertTrue(this.bot.sendChatMessage("first"));
+        assertTrue(this.bot.sendChatMessage("second"));
+        verify(this.client, never()).sendMessage(any(), eq("second"), any(), any());
+        this.twitchAnswers(Optional.of("other"), Optional.of("another message"));
+        assertTrue(this.messages.isEmpty());
         this.twitchAnswers(Optional.of("id"), Optional.empty());
+        this.twitchAnswers(Optional.of("id"), Optional.empty());
+        verify(this.client).sendMessage(any(), eq("second"), any(), any());
+        assertEquals(List.of("streamer: first"), this.messages);
         this.twitchNotices("msg_duplicate", "Your message is identical.");
-        assertEquals(List.of("streamer: accepted"), this.messages);
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: first"), this.messages);
+
+        assertTrue(this.bot.sendChatMessage("third"));
+        final ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+        verify(this.client).sendMessage(any(), eq("third"), nonce.capture(), any());
+        this.twitchAnswers(Optional.of("id"), Optional.empty()); // repeats the first answer
+        assertEquals(List.of("streamer: first"), this.messages);
+        this.twitchAnswers(Optional.of("third id"), Optional.of(nonce.getValue()));
+        assertEquals(List.of("streamer: first", "streamer: third"), this.messages);
     }
 
     @Test
     void messageFromAnEndedConnectionIsReportedAndNotShownByTheNextJoin() {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("waiting"));
         this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
@@ -215,17 +227,53 @@ class BotTest {
                         WebsocketConnectionState.LOST,
                         this.client));
         assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
-        assertTrue(this.bot.sendChatMessage("next"));
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
         this.twitchAnswers(Optional.empty(), Optional.empty()); // the join
         assertTrue(this.messages.isEmpty());
         this.twitchAccepts();
-        assertEquals(List.of("streamer: next"), this.messages);
+        assertEquals(List.of("streamer: waiting"), this.messages);
+    }
+
+    @Test
+    void waitingMessagesStayUnsentWhileDisconnectedAndWhenTheLoginIsRefused() {
+        this.start();
+        assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("waiting"));
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.LOST);
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTED,
+                        WebsocketConnectionState.LOST,
+                        this.client));
+        this.bot.checkLogin();
+        when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        this.loginValid.set(Optional.of(false));
+        this.renewalAnswer.set(Renewal.REFUSED);
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
+        verify(this.client, never()).sendMessage(any(), eq("waiting"), any(), any());
+        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_SENT), this.errors);
+        assertEquals(List.of("login expired"), this.sessionEvents);
     }
 
     @Test
     void messageThatTwitchNeverAnswersIsReported() throws Exception {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("next"));
+        assertTrue(this.bot.sendChatMessage("last"));
         final RunnableScheduledFuture<?> timeout =
                 (RunnableScheduledFuture<?>)
                         this.executor.getQueue().stream()
@@ -237,9 +285,21 @@ class BotTest {
                                 .orElseThrow();
         assertTrue(timeout.getDelay(TimeUnit.SECONDS) <= Bot.ANSWER_TIMEOUT.toSeconds());
         timeout.run();
-        this.twitchAccepts();
+        verify(this.client).reconnect();
+        assertFalse(this.bot.sendChatMessage("too early"));
+        this.twitchAccepts(); // the late answer
+        this.fire(
+                ChatConnectionStateEvent.class,
+                new ChatConnectionStateEvent(
+                        WebsocketConnectionState.CONNECTING,
+                        WebsocketConnectionState.CONNECTED,
+                        this.client));
+        this.runQueuedTasks();
         assertTrue(this.messages.isEmpty());
-        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
+        this.twitchAccepts();
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: next", "streamer: last"), this.messages);
+        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_CONNECTED), this.errors);
     }
 
     private void twitchAccepts() {
