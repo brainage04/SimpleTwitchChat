@@ -24,6 +24,7 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.chat.events.ChatConnectionStateEvent;
 import com.github.twitch4j.chat.events.channel.ChannelMessageEvent;
 import com.github.twitch4j.chat.events.channel.ChannelNoticeEvent;
+import com.github.twitch4j.chat.events.channel.UserStateEvent;
 import com.github.twitch4j.client.websocket.domain.WebsocketConnectionState;
 import com.github.twitch4j.util.IBackoffStrategy;
 import java.io.BufferedReader;
@@ -158,8 +159,64 @@ class BotTest {
         assertTrue(this.bot.sendChatMessage("hello"));
         verify(this.client).sendMessage("streamer", "hello");
         verify(this.client).joinChannel("streamer");
+        this.twitchAccepts();
         assertEquals(List.of("streamer: hello"), this.messages);
         assertTrue(this.errors.isEmpty());
+    }
+
+    /** The mod once showed a message in chat that Twitch refused. */
+    @Test
+    void onlyMessagesThatTwitchAcceptsAreShown() {
+        this.start();
+        this.twitchAccepts(); // Twitch answers a join the same way.
+        assertTrue(this.bot.sendChatMessage("one"));
+        assertTrue(this.bot.sendChatMessage("one"));
+        assertTrue(this.bot.sendChatMessage("two"));
+        assertTrue(this.messages.isEmpty());
+        this.twitchAccepts();
+        this.twitchNotices("msg_duplicate", "Your message is identical.");
+        this.twitchNotices("slow_on", "This room is now in slow mode.");
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: one", "streamer: two"), this.messages);
+        assertEquals(
+                List.of(
+                        "Twitch: Your message is identical.",
+                        "Twitch: This room is now in slow mode."),
+                this.errors);
+    }
+
+    @Test
+    void messageThatTwitchNeverAnswersIsReported() throws Exception {
+        this.start();
+        assertTrue(this.bot.sendChatMessage("lost"));
+        final RunnableScheduledFuture<?> timeout =
+                (RunnableScheduledFuture<?>)
+                        this.executor.getQueue().stream()
+                                .filter(
+                                        task ->
+                                                task instanceof RunnableScheduledFuture<?> future
+                                                        && !future.isPeriodic())
+                                .findFirst()
+                                .orElseThrow();
+        assertTrue(timeout.getDelay(TimeUnit.SECONDS) <= Bot.ANSWER_TIMEOUT.toSeconds());
+        timeout.run();
+        this.twitchAccepts();
+        assertTrue(this.messages.isEmpty());
+        assertEquals(List.of(Bot.NOT_SENT), this.errors);
+    }
+
+    private void twitchAccepts() {
+        final UserStateEvent event = mock(UserStateEvent.class, RETURNS_DEEP_STUBS);
+        when(event.getChannel().getName()).thenReturn("streamer");
+        this.fire(UserStateEvent.class, event);
+    }
+
+    private void twitchNotices(final String id, final String text) {
+        final ChannelNoticeEvent event = mock(ChannelNoticeEvent.class, RETURNS_DEEP_STUBS);
+        when(event.getChannel().getName()).thenReturn("streamer");
+        when(event.getMsgId()).thenReturn(id);
+        when(event.getMessage()).thenReturn(text);
+        this.fire(ChannelNoticeEvent.class, event);
     }
 
     @Test
@@ -191,6 +248,7 @@ class BotTest {
         this.start();
         this.bot.receiveMessage("vie§kwer", "§kx§r§ehi §");
         assertTrue(this.bot.sendChatMessage("§cred"));
+        this.twitchAccepts();
         assertEquals(List.of("viewer: xhi ", "streamer: red"), this.messages);
     }
 
@@ -814,7 +872,7 @@ class BotTest {
         assertFalse(this.bot.sendChatMessage("twice"));
         this.bot.receiveMessage("viewer", "shown twice");
         verify(this.client, never()).sendMessage(any(), any());
-        assertEquals(List.of("streamer: hello"), this.messages);
+        assertTrue(this.messages.isEmpty());
         closing.countDown();
         verify(this.client, timeout(2000)).close();
         assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));

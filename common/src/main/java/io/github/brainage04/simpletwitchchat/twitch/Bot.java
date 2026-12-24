@@ -11,12 +11,16 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.chat.events.ChatConnectionStateEvent;
 import com.github.twitch4j.chat.events.channel.ChannelMessageEvent;
 import com.github.twitch4j.chat.events.channel.ChannelNoticeEvent;
+import com.github.twitch4j.chat.events.channel.UserStateEvent;
 import com.github.twitch4j.client.websocket.domain.WebsocketConnectionState;
 import com.github.twitch4j.common.util.ExponentialBackoffStrategy;
 import com.github.twitch4j.util.IBackoffStrategy;
 import io.github.brainage04.simpletwitchchat.SimpleTwitchChat;
+import io.github.brainage04.simpletwitchchat.util.FeedbackUtils;
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -48,6 +52,15 @@ public class Bot {
     // https://dev.twitch.tv/docs/authentication/validate-tokens/
     static final Duration LOGIN_CHECK_PERIOD = Duration.ofHours(1);
 
+    // Twitch answers an accepted message with USERSTATE and a refused one with a msg_ notice, in
+    // the
+    // order they were sent: https://dev.twitch.tv/docs/chat/irc/#irc-command-reference
+    private static final String REFUSED_MESSAGE = "msg_";
+
+    // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
+    // https://dev.twitch.tv/docs/chat/#rate-limits
+    static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
+
     private final TwitchLogin identityProvider;
     private final ScheduledThreadPoolExecutor executor;
     private final DeviceFlowController controller;
@@ -58,6 +71,7 @@ public class Bot {
     private final BiConsumer<String, String> messages;
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
+    private final Deque<Unanswered> unanswered = new ArrayDeque<>();
     private TwitchChat client;
     private String username;
     private OAuth2Credential credential;
@@ -189,6 +203,8 @@ public class Bot {
                 ChannelMessageEvent.class,
                 event -> this.receiveMessage(event.getUser().getName(), event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
+        events.onEvent(
+                UserStateEvent.class, event -> this.messageAccepted(event.getChannel().getName()));
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
         synchronized (this) {
             if (this.closed) {
@@ -230,15 +246,45 @@ public class Bot {
     }
 
     private void receiveNotice(final ChannelNoticeEvent event) {
-        final String channel;
         synchronized (this) {
-            channel = this.username;
+            if (!this.isOwnChannel(event.getChannel().getName())) {
+                return;
+            }
+            final String id = event.getMsgId();
+            if (id != null && id.startsWith(REFUSED_MESSAGE)) {
+                this.unanswered.poll();
+            }
         }
-        if (!this.closed
-                && channel != null
-                && channel.equalsIgnoreCase(event.getChannel().getName())) {
-            this.errors.accept("Twitch: " + plainText(event.getMessage()));
+        this.errors.accept("Twitch: " + plainText(event.getMessage()));
+    }
+
+    private void messageAccepted(final String channel) {
+        final String sender;
+        final Unanswered accepted;
+        synchronized (this) {
+            if (!this.isOwnChannel(channel)) {
+                return;
+            }
+            sender = this.username;
+            // Joining a channel sends USERSTATE too, when nothing is unanswered.
+            accepted = this.unanswered.poll();
         }
+        if (accepted != null) {
+            this.messages.accept(plainText(sender), plainText(accepted.text()));
+        }
+    }
+
+    private void answerTimedOut(final Unanswered message) {
+        synchronized (this) {
+            if (this.closed || !this.unanswered.removeIf(sent -> sent == message)) {
+                return;
+            }
+        }
+        this.errors.accept(NOT_SENT);
+    }
+
+    private boolean isOwnChannel(final String channel) {
+        return !this.closed && this.username != null && this.username.equalsIgnoreCase(channel);
     }
 
     private void connectionChanged(final ChatConnectionStateEvent event) {
@@ -404,7 +450,10 @@ public class Bot {
                 this.errors.accept(NOT_SENT);
                 return false;
             }
-            this.messages.accept(plainText(this.username), plainText(message));
+            final Unanswered sent = new Unanswered(message);
+            this.unanswered.add(sent);
+            this.executor.schedule(
+                    () -> this.answerTimedOut(sent), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             return true;
         } catch (RuntimeException exception) {
             this.errors.accept(NOT_SENT);
@@ -481,7 +530,7 @@ public class Bot {
     }
 
     static void appendError(final String message) {
-        appendClientMessage(Component.literal(message).withStyle(ChatFormatting.RED));
+        appendClientMessage(FeedbackUtils.labelled(Component.literal(message), ChatFormatting.RED));
     }
 
     private static void appendClientMessage(final Component message) {
@@ -493,6 +542,8 @@ public class Bot {
                     }
                 });
     }
+
+    private record Unanswered(String text) {}
 
     private static final class ConnectionBackoff implements IBackoffStrategy {
         private final IBackoffStrategy delegate = ExponentialBackoffStrategy.builder().build();

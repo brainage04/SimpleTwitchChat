@@ -16,7 +16,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class SimpleTwitchChatClientGameTest implements FabricClientGameTest {
-    private static final String NOT_AUTHORISED = "Twitch chat is not authorised.";
+    private static final String NOT_AUTHORISED =
+            "[SimpleTwitchChat] Twitch chat is not authorised.";
     private static final String LEAK_PROBE = "must-not-reach-minecraft-chat";
 
     @Override

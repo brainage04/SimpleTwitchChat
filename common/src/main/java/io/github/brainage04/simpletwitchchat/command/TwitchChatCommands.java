@@ -45,9 +45,10 @@ public final class TwitchChatCommands {
     }
 
     private static int regenerateAuthUrl(final CommandContext<?> context) {
-        Minecraft.getInstance()
-                .player
-                .sendSystemMessage(Component.literal("Restarting installed chatbot..."));
+        FeedbackUtils.sendMessage(
+                Minecraft.getInstance().player,
+                Component.literal("Restarting installed chatbot..."),
+                ChatFormatting.YELLOW);
         InstalledChatbot.regenerate();
         return Command.SINGLE_SUCCESS;
     }

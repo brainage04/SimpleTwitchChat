@@ -88,8 +88,9 @@ public class InstalledChatbot {
                         return;
                     }
                     FeedbackUtils.sendMessage(
-                            player, getAuthText(activationUri), ChatFormatting.YELLOW);
-                    FeedbackUtils.sendMessage(player, getRegenText(), ChatFormatting.YELLOW);
+                            player,
+                            getAuthText(activationUri).append("\n").append(getRegenText()),
+                            ChatFormatting.YELLOW);
                 });
     }
 
