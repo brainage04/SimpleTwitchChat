@@ -44,7 +44,7 @@ public final class SimpleTwitchChatShowcase {
     /** The mod asks Twitch once a second whether the player has approved. */
     private static final int LOGIN_TICKS = 30;
 
-    private static final int SETTLED_TICKS = 15;
+    private static final int SETTLED_TICKS = 40;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int TIMEOUT_TICKS = 200;
 
