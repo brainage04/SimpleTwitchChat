@@ -144,7 +144,7 @@ public final class SimpleTwitchChatShowcase {
         this.nextStage(
                 "twitch.refused",
                 "See why Twitch refused a message",
-                "Such as the same message twice in a row",
+                "Such as the same message again",
                 () -> {
                     TwitchStandIn.get()
                             .refuseNext(
