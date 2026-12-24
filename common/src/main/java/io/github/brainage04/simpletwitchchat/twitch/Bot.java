@@ -21,8 +21,10 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -73,11 +75,11 @@ public class Bot {
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
 
-    /** Twitch's answers do not name their message, so only one message is under way at a time. */
+    /** A refusal does not name its message, so only one message is under way at a time. */
     private final Deque<String> waiting = new ArrayDeque<>();
 
     private Outgoing underWay;
-    private String lastAccepted;
+    private final Set<String> acceptedIds = new HashSet<>();
     private TwitchChat client;
     private String username;
     private OAuth2Credential credential;
@@ -275,11 +277,10 @@ public class Bot {
         final String accepted;
         synchronized (this) {
             if (id.isEmpty()
-                    || id.get().equals(this.lastAccepted)
-                    || !this.isOwnChannel(event.getChannel().getName())) {
+                    || !this.isOwnChannel(event.getChannel().getName())
+                    || !this.acceptedIds.add(id.get())) {
                 return;
             }
-            this.lastAccepted = id.get();
             if (this.underWay == null
                     || nonce.isPresent() && !nonce.get().equals(this.underWay.nonce())) {
                 return;

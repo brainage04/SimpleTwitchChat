@@ -58,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class BotTest {
@@ -204,6 +205,14 @@ class BotTest {
         this.twitchNotices("msg_duplicate", "Your message is identical.");
         this.twitchAccepts();
         assertEquals(List.of("streamer: first"), this.messages);
+
+        assertTrue(this.bot.sendChatMessage("third"));
+        final ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
+        verify(this.client).sendMessage(any(), eq("third"), nonce.capture(), any());
+        this.twitchAnswers(Optional.of("id"), Optional.empty()); // repeats the first answer
+        assertEquals(List.of("streamer: first"), this.messages);
+        this.twitchAnswers(Optional.of("third id"), Optional.of(nonce.getValue()));
+        assertEquals(List.of("streamer: first", "streamer: third"), this.messages);
     }
 
     @Test
