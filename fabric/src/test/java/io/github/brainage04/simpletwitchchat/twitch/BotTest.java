@@ -58,7 +58,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class BotTest {
@@ -191,30 +190,34 @@ class BotTest {
     }
 
     @Test
-    void answersFindTheirMessageInAnyOrderAndCountOnce() {
+    void oneMessageIsUnderWayAtATimeAndEachAnswerCountsOnce() {
         this.start();
-        assertTrue(this.bot.sendChatMessage("refused"));
-        assertTrue(this.bot.sendChatMessage("accepted"));
-        final ArgumentCaptor<String> nonce = ArgumentCaptor.forClass(String.class);
-        verify(this.client).sendMessage(any(), eq("accepted"), nonce.capture(), any());
-        final Optional<String> answered = Optional.of(nonce.getValue());
-        this.twitchAnswers(Optional.of("id"), answered);
+        assertTrue(this.bot.sendChatMessage("first"));
+        assertTrue(this.bot.sendChatMessage("second"));
+        verify(this.client, never()).sendMessage(any(), eq("second"), any(), any());
+        this.twitchAnswers(Optional.of("other"), Optional.of("another message"));
+        assertTrue(this.messages.isEmpty());
         this.twitchAnswers(Optional.of("id"), Optional.empty());
+        this.twitchAnswers(Optional.of("id"), Optional.empty());
+        verify(this.client).sendMessage(any(), eq("second"), any(), any());
+        assertEquals(List.of("streamer: first"), this.messages);
         this.twitchNotices("msg_duplicate", "Your message is identical.");
-        assertEquals(List.of("streamer: accepted"), this.messages);
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: first"), this.messages);
     }
 
     @Test
     void messageFromAnEndedConnectionIsReportedAndNotShownByTheNextJoin() {
         this.start();
         assertTrue(this.bot.sendChatMessage("lost"));
+        assertTrue(this.bot.sendChatMessage("waiting"));
         this.fire(
                 ChatConnectionStateEvent.class,
                 new ChatConnectionStateEvent(
                         WebsocketConnectionState.CONNECTED,
                         WebsocketConnectionState.LOST,
                         this.client));
-        assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
+        assertEquals(List.of(Bot.NOT_CONFIRMED, Bot.NOT_SENT), this.errors);
         assertTrue(this.bot.sendChatMessage("next"));
         this.twitchAnswers(Optional.empty(), Optional.empty()); // the join
         assertTrue(this.messages.isEmpty());

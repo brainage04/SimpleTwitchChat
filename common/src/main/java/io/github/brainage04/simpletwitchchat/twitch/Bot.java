@@ -56,7 +56,6 @@ public class Bot {
     static final String NOT_CONFIRMED =
             "Twitch did not confirm your message. Your Twitch chat shows whether it arrived.";
 
-    /** How the ids of notices about a refused message start. */
     private static final String REFUSED_MESSAGE = "msg_";
 
     // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
@@ -73,7 +72,11 @@ public class Bot {
     private final BiConsumer<String, String> messages;
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
-    private final Deque<Unanswered> unanswered = new ArrayDeque<>();
+
+    /** Twitch's answers do not name their message, so only one message is under way at a time. */
+    private final Deque<String> waiting = new ArrayDeque<>();
+
+    private Outgoing underWay;
     private String lastAccepted;
     private TwitchChat client;
     private String username;
@@ -254,7 +257,8 @@ public class Bot {
             }
             final String id = event.getMsgId();
             if (id != null && id.startsWith(REFUSED_MESSAGE)) {
-                this.unanswered.poll();
+                this.underWay = null;
+                this.sendNext();
             }
         }
         this.errors.accept("Twitch: " + plainText(event.getMessage()));
@@ -268,7 +272,7 @@ public class Bot {
         final Optional<String> id = event.getMessageEvent().getMessageId();
         final Optional<String> nonce = event.getMessageEvent().getNonce();
         final String sender;
-        Unanswered accepted = null;
+        final String accepted;
         synchronized (this) {
             if (id.isEmpty()
                     || id.get().equals(this.lastAccepted)
@@ -276,27 +280,50 @@ public class Bot {
                 return;
             }
             this.lastAccepted = id.get();
-            sender = this.username;
-            for (final Unanswered sent : this.unanswered) {
-                if (nonce.isEmpty() || nonce.get().equals(sent.nonce())) {
-                    accepted = sent;
-                    break;
-                }
+            if (this.underWay == null
+                    || nonce.isPresent() && !nonce.get().equals(this.underWay.nonce())) {
+                return;
             }
-            this.unanswered.remove(accepted);
+            sender = this.username;
+            accepted = this.underWay.text();
+            this.underWay = null;
+            this.sendNext();
         }
-        if (accepted != null) {
-            this.messages.accept(plainText(sender), plainText(accepted.text()));
+        this.messages.accept(plainText(sender), plainText(accepted));
+    }
+
+    private void answerTimedOut(final Outgoing message) {
+        synchronized (this) {
+            if (this.closed || this.underWay != message) {
+                return;
+            }
+            this.underWay = null;
+            this.sendNext();
+        }
+        this.errors.accept(NOT_CONFIRMED);
+    }
+
+    private void sendNext() {
+        while (this.underWay == null && !this.waiting.isEmpty()) {
+            if (!this.submit(this.waiting.poll())) {
+                this.errors.accept(NOT_SENT);
+            }
         }
     }
 
-    private void answerTimedOut(final Unanswered message) {
-        synchronized (this) {
-            if (this.closed || !this.unanswered.remove(message)) {
-                return;
+    private boolean submit(final String message) {
+        final Outgoing outgoing = new Outgoing(UUID.randomUUID().toString(), message);
+        try {
+            if (!this.client.sendMessage(this.username, message, outgoing.nonce(), null)) {
+                return false;
             }
+        } catch (RuntimeException exception) {
+            return false;
         }
-        this.errors.accept(NOT_CONFIRMED);
+        this.underWay = outgoing;
+        this.executor.schedule(
+                () -> this.answerTimedOut(outgoing), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        return true;
     }
 
     private boolean isOwnChannel(final String channel) {
@@ -321,13 +348,22 @@ public class Bot {
 
     /** A new connection does not answer what went out on the old one. */
     private void connectionEnded() {
-        final boolean unknown;
+        final boolean unconfirmed;
+        final boolean unsent;
         synchronized (this) {
-            unknown = !this.closed && !this.unanswered.isEmpty();
-            this.unanswered.clear();
+            if (this.closed) {
+                return;
+            }
+            unconfirmed = this.underWay != null;
+            unsent = !this.waiting.isEmpty();
+            this.underWay = null;
+            this.waiting.clear();
         }
-        if (unknown) {
+        if (unconfirmed) {
             this.errors.accept(NOT_CONFIRMED);
+        }
+        if (unsent) {
+            this.errors.accept(NOT_SENT);
         }
     }
 
@@ -474,20 +510,15 @@ public class Bot {
             this.errors.accept(NOT_CONNECTED);
             return false;
         }
-        try {
-            final Unanswered sent = new Unanswered(UUID.randomUUID().toString(), message);
-            if (!this.client.sendMessage(this.username, message, sent.nonce(), null)) {
-                this.errors.accept(NOT_SENT);
-                return false;
-            }
-            this.unanswered.add(sent);
-            this.executor.schedule(
-                    () -> this.answerTimedOut(sent), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        if (this.underWay != null) {
+            this.waiting.add(message);
             return true;
-        } catch (RuntimeException exception) {
+        }
+        if (!this.submit(message)) {
             this.errors.accept(NOT_SENT);
             return false;
         }
+        return true;
     }
 
     public void close() {
@@ -572,7 +603,7 @@ public class Bot {
                 });
     }
 
-    private record Unanswered(String nonce, String text) {}
+    private record Outgoing(String nonce, String text) {}
 
     private static final class ConnectionBackoff implements IBackoffStrategy {
         private final IBackoffStrategy delegate = ExponentialBackoffStrategy.builder().build();
