@@ -60,7 +60,8 @@ public class Bot {
 
     private static final String REFUSED_MESSAGE = "msg_";
 
-    // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
+    // Twitch may drop a message over the rate limit without an answer. Its limit counts messages in
+    // 30 seconds:
     // https://dev.twitch.tv/docs/chat/#rate-limits
     static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
 
