@@ -249,8 +249,11 @@ class BotTest {
                                 .orElseThrow();
         assertTrue(timeout.getDelay(TimeUnit.SECONDS) <= Bot.ANSWER_TIMEOUT.toSeconds());
         timeout.run();
-        this.twitchAccepts();
+        assertTrue(this.bot.sendChatMessage("next"));
+        this.twitchAccepts(); // the late answer to the first message
         assertTrue(this.messages.isEmpty());
+        this.twitchAccepts();
+        assertEquals(List.of("streamer: next"), this.messages);
         assertEquals(List.of(Bot.NOT_CONFIRMED), this.errors);
     }
 

@@ -79,6 +79,7 @@ public class Bot {
     private final Deque<String> waiting = new ArrayDeque<>();
 
     private Outgoing underWay;
+    private int overdueAnswers;
     private final Set<String> acceptedIds = new HashSet<>();
     private TwitchChat client;
     private String username;
@@ -258,7 +259,7 @@ public class Bot {
                 return;
             }
             final String id = event.getMsgId();
-            if (id != null && id.startsWith(REFUSED_MESSAGE)) {
+            if (id != null && id.startsWith(REFUSED_MESSAGE) && !this.isOverdueAnswer()) {
                 this.underWay = null;
                 this.sendNext();
             }
@@ -282,7 +283,9 @@ public class Bot {
                 return;
             }
             if (this.underWay == null
-                    || nonce.isPresent() && !nonce.get().equals(this.underWay.nonce())) {
+                    || (nonce.isPresent()
+                            ? !nonce.get().equals(this.underWay.nonce())
+                            : this.isOverdueAnswer())) {
                 return;
             }
             sender = this.username;
@@ -299,9 +302,19 @@ public class Bot {
                 return;
             }
             this.underWay = null;
+            this.overdueAnswers++;
             this.sendNext();
         }
         this.errors.accept(NOT_CONFIRMED);
+    }
+
+    /** An answer that names no message may belong to one that was given up. */
+    private boolean isOverdueAnswer() {
+        if (this.overdueAnswers == 0) {
+            return false;
+        }
+        this.overdueAnswers--;
+        return true;
     }
 
     private void sendNext() {
@@ -359,6 +372,7 @@ public class Bot {
             unsent = !this.waiting.isEmpty();
             this.underWay = null;
             this.waiting.clear();
+            this.overdueAnswers = 0;
         }
         if (unconfirmed) {
             this.errors.accept(NOT_CONFIRMED);
