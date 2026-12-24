@@ -317,7 +317,7 @@ public class Bot {
     }
 
     private void sendNext() {
-        while (this.isReady() && this.underWay == null && !this.waiting.isEmpty()) {
+        while (this.underWay == null && !this.waiting.isEmpty() && this.isReady()) {
             if (!this.submit(this.waiting.poll())) {
                 this.errors.accept(NOT_SENT);
             }

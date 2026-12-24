@@ -252,7 +252,7 @@ class BotTest {
                         WebsocketConnectionState.CONNECTED,
                         WebsocketConnectionState.LOST,
                         this.client));
-        this.bot.checkLogin(); // the hourly check
+        this.bot.checkLogin();
         when(this.client.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
         this.loginValid.set(Optional.of(false));
         this.renewalAnswer.set(Renewal.REFUSED);
