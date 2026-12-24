@@ -14,10 +14,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/**
- * Takes the three store pictures of SimpleTwitchChat, each in another place. {@link TwitchStandIn}
- * is the Twitch channel.
- */
+/** Takes the store picture of SimpleTwitchChat. {@link TwitchStandIn} is the Twitch channel. */
 @SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class SimpleTwitchChatGallery implements FabricClientGameTest {
     // The place is picked for the clearing-frozen-peak-ring world in gallery-worlds.json.
