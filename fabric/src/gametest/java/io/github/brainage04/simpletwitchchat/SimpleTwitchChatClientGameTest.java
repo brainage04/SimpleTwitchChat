@@ -9,6 +9,7 @@ import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
 import io.github.brainage04.simpletwitchchat.film.SimpleTwitchChatShowcase;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
+import io.github.brainage04.simpletwitchchat.twitch.TwitchNameSteps;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -17,7 +18,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 @SuppressWarnings("UnstableApiUsage")
 public final class SimpleTwitchChatClientGameTest implements FabricClientGameTest {
-    private static final String NOT_AUTHORISED = "Twitch chat is not authorised.";
+    private static final String NOT_AUTHORISED =
+            "[SimpleTwitchChat] Twitch chat is not authorised.";
     private static final String LEAK_PROBE = "must-not-reach-minecraft-chat";
 
     @Override
@@ -49,6 +51,7 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
                         toggleDefaultChat(context, false, "twc");
 
                         assertUnauthorizedDelivery(context);
+                        TwitchNameSteps.run(context);
                     } finally {
                         InstalledChatbot.close();
                         context.runOnClient(client -> client.setScreenAndShow(null));

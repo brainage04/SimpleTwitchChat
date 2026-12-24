@@ -11,14 +11,19 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.chat.events.ChatConnectionStateEvent;
 import com.github.twitch4j.chat.events.channel.ChannelMessageEvent;
 import com.github.twitch4j.chat.events.channel.ChannelNoticeEvent;
+import com.github.twitch4j.chat.events.channel.UserStateEvent;
 import com.github.twitch4j.client.websocket.domain.WebsocketConnectionState;
 import com.github.twitch4j.common.util.ExponentialBackoffStrategy;
 import com.github.twitch4j.util.IBackoffStrategy;
 import io.github.brainage04.simpletwitchchat.SimpleTwitchChat;
+import io.github.brainage04.simpletwitchchat.util.FeedbackUtils;
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,9 +45,23 @@ public class Bot {
     static final String NOT_SENT = "Could not send your Twitch message. Please try again shortly.";
     static final String CLOSE_FAILED = "Could not close Twitch chat cleanly.";
     static final int CONNECTION_RETRIES = 8;
+
+    /** A light tint of Twitch's purple. The brand purple is too dark on the chat box. */
+    private static final int TWITCH_NAME_COLOUR = 0xBF94FF;
+
     // Twitch requires apps to validate a user token at start and hourly after that:
     // https://dev.twitch.tv/docs/authentication/validate-tokens/
     static final Duration LOGIN_CHECK_PERIOD = Duration.ofHours(1);
+
+    static final String NOT_CONFIRMED =
+            "Twitch did not confirm your message. Your Twitch chat shows whether it arrived.";
+
+    /** How the ids of notices about a refused message start. */
+    private static final String REFUSED_MESSAGE = "msg_";
+
+    // Over the rate limit Twitch answers nothing. Its limit counts messages in 30 seconds:
+    // https://dev.twitch.tv/docs/chat/#rate-limits
+    static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(30);
 
     private final TwitchLogin identityProvider;
     private final ScheduledThreadPoolExecutor executor;
@@ -54,6 +73,8 @@ public class Bot {
     private final BiConsumer<String, String> messages;
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
+    private final Deque<Unanswered> unanswered = new ArrayDeque<>();
+    private String lastAccepted;
     private TwitchChat client;
     private String username;
     private OAuth2Credential credential;
@@ -185,6 +206,7 @@ public class Bot {
                 ChannelMessageEvent.class,
                 event -> this.receiveMessage(event.getUser().getName(), event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
+        events.onEvent(UserStateEvent.class, this::receiveUserState);
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
         synchronized (this) {
             if (this.closed) {
@@ -226,19 +248,64 @@ public class Bot {
     }
 
     private void receiveNotice(final ChannelNoticeEvent event) {
-        final String channel;
         synchronized (this) {
-            channel = this.username;
+            if (!this.isOwnChannel(event.getChannel().getName())) {
+                return;
+            }
+            final String id = event.getMsgId();
+            if (id != null && id.startsWith(REFUSED_MESSAGE)) {
+                this.unanswered.poll();
+            }
         }
-        if (!this.closed
-                && channel != null
-                && channel.equalsIgnoreCase(event.getChannel().getName())) {
-            this.errors.accept("Twitch: " + plainText(event.getMessage()));
+        this.errors.accept("Twitch: " + plainText(event.getMessage()));
+    }
+
+    /**
+     * Shows a sent message. Only a USERSTATE that answers a message has an id, the answer to a join
+     * has none, and Twitch may repeat an answer: https://dev.twitch.tv/docs/chat/irc/
+     */
+    private void receiveUserState(final UserStateEvent event) {
+        final Optional<String> id = event.getMessageEvent().getMessageId();
+        final Optional<String> nonce = event.getMessageEvent().getNonce();
+        final String sender;
+        Unanswered accepted = null;
+        synchronized (this) {
+            if (id.isEmpty()
+                    || id.get().equals(this.lastAccepted)
+                    || !this.isOwnChannel(event.getChannel().getName())) {
+                return;
+            }
+            this.lastAccepted = id.get();
+            sender = this.username;
+            for (final Unanswered sent : this.unanswered) {
+                if (nonce.isEmpty() || nonce.get().equals(sent.nonce())) {
+                    accepted = sent;
+                    break;
+                }
+            }
+            this.unanswered.remove(accepted);
         }
+        if (accepted != null) {
+            this.messages.accept(plainText(sender), plainText(accepted.text()));
+        }
+    }
+
+    private void answerTimedOut(final Unanswered message) {
+        synchronized (this) {
+            if (this.closed || !this.unanswered.remove(message)) {
+                return;
+            }
+        }
+        this.errors.accept(NOT_CONFIRMED);
+    }
+
+    private boolean isOwnChannel(final String channel) {
+        return !this.closed && this.username != null && this.username.equalsIgnoreCase(channel);
     }
 
     private void connectionChanged(final ChatConnectionStateEvent event) {
         if (event.getState() != WebsocketConnectionState.CONNECTED) {
+            this.connectionEnded();
             return;
         }
         synchronized (this) {
@@ -249,6 +316,18 @@ public class Bot {
             // invalid (TwitchChat.java:351-354), so a connection says nothing about the login.
             this.loginConfirmed = false;
             this.executor.execute(this::checkLogin);
+        }
+    }
+
+    /** A new connection does not answer what went out on the old one. */
+    private void connectionEnded() {
+        final boolean unknown;
+        synchronized (this) {
+            unknown = !this.closed && !this.unanswered.isEmpty();
+            this.unanswered.clear();
+        }
+        if (unknown) {
+            this.errors.accept(NOT_CONFIRMED);
         }
     }
 
@@ -396,11 +475,14 @@ public class Bot {
             return false;
         }
         try {
-            if (!this.client.sendMessage(this.username, message)) {
+            final Unanswered sent = new Unanswered(UUID.randomUUID().toString(), message);
+            if (!this.client.sendMessage(this.username, message, sent.nonce(), null)) {
                 this.errors.accept(NOT_SENT);
                 return false;
             }
-            this.messages.accept(plainText(this.username), plainText(message));
+            this.unanswered.add(sent);
+            this.executor.schedule(
+                    () -> this.answerTimedOut(sent), ANSWER_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             return true;
         } catch (RuntimeException exception) {
             this.errors.accept(NOT_SENT);
@@ -472,12 +554,12 @@ public class Bot {
                 Component.empty()
                         .append(
                                 Component.literal("[%s] ".formatted(username))
-                                        .withStyle(ChatFormatting.DARK_PURPLE))
+                                        .withColor(TWITCH_NAME_COLOUR))
                         .append(message));
     }
 
     static void appendError(final String message) {
-        appendClientMessage(Component.literal(message).withStyle(ChatFormatting.RED));
+        appendClientMessage(FeedbackUtils.labelled(Component.literal(message), ChatFormatting.RED));
     }
 
     private static void appendClientMessage(final Component message) {
@@ -489,6 +571,8 @@ public class Bot {
                     }
                 });
     }
+
+    private record Unanswered(String nonce, String text) {}
 
     private static final class ConnectionBackoff implements IBackoffStrategy {
         private final IBackoffStrategy delegate = ExponentialBackoffStrategy.builder().build();
