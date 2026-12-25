@@ -28,7 +28,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class TwitchStandIn {
     static final String CHANNEL = "riverside_live";
 
-    private static final TwitchStandIn INSTANCE = new TwitchStandIn();
+    /** Starts the servers on first use, so that {@link #isUsed} alone starts none. */
+    private static final class Holder {
+        private static final TwitchStandIn INSTANCE = new TwitchStandIn();
+    }
 
     private static final int OK = 200;
     private static final int BAD_REQUEST = 400;
@@ -112,7 +115,7 @@ public final class TwitchStandIn {
     }
 
     public static TwitchStandIn get() {
-        return INSTANCE;
+        return Holder.INSTANCE;
     }
 
     public String loginUrl() {
