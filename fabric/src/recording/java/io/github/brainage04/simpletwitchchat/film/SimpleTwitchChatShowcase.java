@@ -136,8 +136,8 @@ public final class SimpleTwitchChatShowcase {
                 "Answer from the game",
                 "/twc or /twitchchat sends one message to Twitch",
                 () -> {
-                    this.command("/twc a lighthouse");
-                    this.onTwitch("a lighthouse");
+                    this.command("/twc an iron farm");
+                    this.onTwitch("an iron farm");
                     this.rest(12);
                     this.viewer("LanternFox", "LETS GOOO");
                 });
@@ -150,7 +150,7 @@ public final class SimpleTwitchChatShowcase {
                             .refuseNext(
                                     "Your message was not sent because it is identical to the"
                                             + " previous one you sent, less than 30 seconds ago.");
-                    this.command("/twc a lighthouse");
+                    this.command("/twc an iron farm");
                     ClientGameTestCommands.awaitChat(this.context, "Twitch: Your message was not");
                 });
         this.stage(

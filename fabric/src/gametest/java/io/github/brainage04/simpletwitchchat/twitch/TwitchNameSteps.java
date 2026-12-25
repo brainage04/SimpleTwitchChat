@@ -14,7 +14,7 @@ import net.minecraft.util.ARGB;
 @SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class TwitchNameSteps {
     private static final String NAME = "[riverside_live]";
-    private static final String MESSAGE = NAME + " A lighthouse!";
+    private static final String MESSAGE = NAME + " iron farm when";
 
     // WCAG 2.2, success criterion 1.4.3: https://www.w3.org/TR/WCAG22/#contrast-minimum
     private static final double MINIMUM_CONTRAST = 4.5;
@@ -33,7 +33,7 @@ public final class TwitchNameSteps {
                 client -> {
                     final Bot bot = new Bot();
                     try {
-                        bot.receiveMessage("riverside_live", "A lighthouse!");
+                        bot.receiveMessage("riverside_live", "iron farm when");
                     } finally {
                         bot.close();
                     }
