@@ -23,13 +23,13 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -41,15 +41,12 @@ import net.minecraft.util.StringUtil;
 public class Bot {
     private static final String CLIENT_ID = "0bw1jo9kaot6nn6utin49if1n6pjj4";
     private static final String NOT_AUTHORISED =
-            "You have not authorised the SimpleTwitchChat bot! Please do so before trying to send messages to Twitch chat.";
+            "You have not authorized the SimpleTwitchChat bot! Please do so before trying to send messages to Twitch chat.";
     static final String NOT_CONNECTED =
             "Twitch chat is not connected yet. Please try again shortly.";
     static final String NOT_SENT = "Could not send your Twitch message. Please try again shortly.";
     static final String CLOSE_FAILED = "Could not close Twitch chat cleanly.";
     static final int CONNECTION_RETRIES = 8;
-
-    /** A light tint of Twitch's purple. The brand purple is too dark on the chat box. */
-    private static final int TWITCH_NAME_COLOUR = 0xBF94FF;
 
     // Twitch requires apps to validate a user token at start and hourly after that:
     // https://dev.twitch.tv/docs/authentication/validate-tokens/
@@ -72,7 +69,7 @@ public class Bot {
     private final BiFunction<OAuth2Credential, IBackoffStrategy, TwitchChat> clientFactory;
     private final Function<OAuth2Credential, Optional<Boolean>> loginCheck;
     private final Function<OAuth2Credential, Renewal> renewal;
-    private final BiConsumer<String, String> messages;
+    private final Consumer<TwitchMessage> messages;
     private final Consumer<String> errors;
     private final AtomicBoolean renewing = new AtomicBoolean();
 
@@ -92,7 +89,14 @@ public class Bot {
     private volatile boolean closed;
 
     public Bot() {
-        this(newExecutor(), null, null, null, null, Bot::appendTwitchMessage, Bot::appendError);
+        this(
+                newExecutor(),
+                null,
+                null,
+                null,
+                null,
+                message -> appendClientMessage(message.chatLine()),
+                Bot::appendError);
     }
 
     Bot(
@@ -101,7 +105,7 @@ public class Bot {
             final BiFunction<OAuth2Credential, IBackoffStrategy, TwitchChat> clientFactory,
             final Function<OAuth2Credential, Optional<Boolean>> loginCheck,
             final Function<OAuth2Credential, Renewal> renewal,
-            final BiConsumer<String, String> messages,
+            final Consumer<TwitchMessage> messages,
             final Consumer<String> errors) {
         this.executor = executor;
         this.messages = messages;
@@ -148,7 +152,7 @@ public class Bot {
                             }
                             if (response.getCredential() == null) {
                                 failed.accept(
-                                        "Twitch authorisation failed. Use /regenerateauthurl to try again.");
+                                        "Twitch authorization failed. Use /regenerateauthurl to try again.");
                             } else {
                                 authorized.accept(response.getCredential());
                             }
@@ -210,7 +214,11 @@ public class Bot {
         final var events = built.getEventManager();
         events.onEvent(
                 ChannelMessageEvent.class,
-                event -> this.receiveMessage(event.getUser().getName(), event.getMessage()));
+                event ->
+                        this.receiveMessage(
+                                event.getMessageEvent().getBadges(),
+                                event.getUser().getName(),
+                                event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
         events.onEvent(UserStateEvent.class, this::receiveUserState);
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
@@ -247,9 +255,10 @@ public class Bot {
         return true;
     }
 
-    void receiveMessage(final String sender, final String message) {
+    void receiveMessage(
+            final Map<String, String> badges, final String sender, final String message) {
         if (!this.closed) {
-            this.messages.accept(plainText(sender), plainText(message));
+            this.show(badges, sender, message);
         }
     }
 
@@ -291,7 +300,14 @@ public class Bot {
             this.underWay = null;
             this.sendNext();
         }
-        this.messages.accept(plainText(sender), plainText(accepted));
+        this.show(event.getMessageEvent().getBadges(), sender, accepted);
+    }
+
+    private void show(
+            final Map<String, String> badges, final String sender, final String message) {
+        this.messages.accept(
+                new TwitchMessage(
+                        EnumTwitchBadge.of(badges), plainText(sender), plainText(message)));
     }
 
     /**
@@ -561,7 +577,7 @@ public class Bot {
         this.reportCloseFailure(
                 () -> {
                     this.controller.close();
-                    SimpleTwitchChat.LOGGER.info("Twitch device authorisation controller closed.");
+                    SimpleTwitchChat.LOGGER.info("Twitch device authorization controller closed.");
                 });
         if (stopExecutor) {
             this.executor.shutdownNow();
@@ -584,15 +600,6 @@ public class Bot {
     // (ServerGamePacketListenerImpl.java:1714-1716, StringUtil.java:62-63).
     static String plainText(final String text) {
         return StringUtil.filterText(ChatFormatting.stripFormatting(text));
-    }
-
-    private static void appendTwitchMessage(final String username, final String message) {
-        appendClientMessage(
-                Component.empty()
-                        .append(
-                                Component.literal("[%s] ".formatted(username))
-                                        .withColor(TWITCH_NAME_COLOUR))
-                        .append(message));
     }
 
     static void appendError(final String message) {

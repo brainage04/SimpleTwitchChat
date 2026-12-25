@@ -6,8 +6,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 
@@ -24,6 +27,8 @@ public final class TwitchNameSteps {
     private static final int CHAT_TEXT_X = 4;
     private static final int CHAT_BOTTOM = 40;
 
+    private static final int BADGE_SIZE = 8;
+
     private TwitchNameSteps() {}
 
     public static void run(final ClientGameTestContext context) {
@@ -33,7 +38,7 @@ public final class TwitchNameSteps {
                 client -> {
                     final Bot bot = new Bot();
                     try {
-                        bot.receiveMessage("riverside_live", "iron farm when");
+                        bot.receiveMessage(Map.of(), "riverside_live", "iron farm when");
                     } finally {
                         bot.close();
                     }
@@ -53,6 +58,59 @@ public final class TwitchNameSteps {
             context.runOnClient(client -> check(nameImage, emptyImage, client));
         } catch (IOException failure) {
             throw new AssertionError("Expected readable screenshots at " + name, failure);
+        }
+        checkBadges(context);
+    }
+
+    /** Each badge is drawn as its own icon, in a place of eight by eight pixels before the name. */
+    private static void checkBadges(final ClientGameTestContext context) {
+        ClientGameTestCommands.clearChat(context);
+        context.runOnClient(
+                client -> {
+                    final TextureAtlas atlas =
+                            client.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
+                    for (final EnumTwitchBadge badge : EnumTwitchBadge.values()) {
+                        if (atlas.getSprite(badge.sprite()) == atlas.missingSprite()) {
+                            throw new AssertionError("Expected an icon at " + badge.sprite());
+                        }
+                    }
+                    final Bot bot = new Bot();
+                    try {
+                        bot.receiveMessage(
+                                Map.of("broadcaster", "1"), "riverside_live", "iron farm when");
+                    } finally {
+                        bot.close();
+                    }
+                });
+        ClientGameTestCommands.awaitChat(context, "[Broadcaster] " + MESSAGE);
+        context.waitTicks(2);
+        final Path badge = context.takeScreenshot("simpletwitchchat-badge");
+        try (InputStream input = Files.newInputStream(badge);
+                NativeImage image = NativeImage.read(input)) {
+            context.runOnClient(
+                    client -> {
+                        final int scale = client.getWindow().getGuiScale();
+                        final int bottom = client.getWindow().getGuiScaledHeight() - CHAT_BOTTOM;
+                        int red = 0;
+                        for (int x = CHAT_TEXT_X; x < CHAT_TEXT_X + BADGE_SIZE; x++) {
+                            for (int y = bottom - client.font.lineHeight; y < bottom; y++) {
+                                final int pixel = image.getPixel(x * scale, y * scale);
+                                if (ARGB.red(pixel)
+                                        > 2 * Math.max(ARGB.green(pixel), ARGB.blue(pixel))) {
+                                    red++;
+                                }
+                            }
+                        }
+                        if (red < BADGE_SIZE * BADGE_SIZE / 2) {
+                            throw new AssertionError(
+                                    "Expected the red badge of the streamer before the name, but"
+                                            + " only "
+                                            + red
+                                            + " of its pixels are red");
+                        }
+                    });
+        } catch (IOException failure) {
+            throw new AssertionError("Expected a readable screenshot at " + badge, failure);
         }
     }
 

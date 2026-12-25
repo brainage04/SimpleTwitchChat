@@ -20,7 +20,7 @@ public class InstalledChatbot {
                     InstalledChatbot::sendAuthorizationPrompt,
                     () ->
                             sendFeedback(
-                                    "SimpleTwitchChat bot has now been authorised.",
+                                    "SimpleTwitchChat bot has now been authorized.",
                                     ChatFormatting.GREEN),
                     message -> {
                         SimpleTwitchChat.LOGGER.warn("{}", message);
@@ -29,11 +29,11 @@ public class InstalledChatbot {
 
     static MutableComponent getAuthText(final URI activationUri) {
         return Component.literal(
-                        "In order to send messages, you must authorise SimpleTwitchChat bot by clicking ")
+                        "In order to send messages, you must authorize SimpleTwitchChat bot by clicking ")
                 .append(
                         here(
                                 new ClickEvent.OpenUrl(activationUri),
-                                "Opens the URL to authorise SimpleTwitchChat bot in your default browser when clicked."))
+                                "Opens the URL to authorize SimpleTwitchChat bot in your default browser when clicked."))
                 .append(".");
     }
 
@@ -79,7 +79,7 @@ public class InstalledChatbot {
             return;
         }
         SimpleTwitchChat.LOGGER.info(
-                "Twitch authorisation link is ready; browser approval is pending.");
+                "Twitch authorization link is ready; browser approval is pending.");
         final Minecraft client = Minecraft.getInstance();
         client.execute(
                 () -> {

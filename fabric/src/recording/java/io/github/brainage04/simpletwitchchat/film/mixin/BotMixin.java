@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class BotMixin {
     @ModifyArg(
             method =
-                    "<init>(Ljava/util/concurrent/ScheduledThreadPoolExecutor;Lcom/github/philippheuer/credentialmanager/authcontroller/DeviceFlowController;Ljava/util/function/BiFunction;Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/BiConsumer;Ljava/util/function/Consumer;)V",
+                    "<init>(Ljava/util/concurrent/ScheduledThreadPoolExecutor;Lcom/github/philippheuer/credentialmanager/authcontroller/DeviceFlowController;Ljava/util/function/BiFunction;Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Consumer;Ljava/util/function/Consumer;)V",
             at =
                     @At(
                             value = "INVOKE",

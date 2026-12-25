@@ -79,7 +79,7 @@ class BotTest {
                     (token, backoff) -> this.client,
                     token -> this.loginValid.get(),
                     this::renew,
-                    (sender, message) -> this.messages.add(sender + ": " + message),
+                    message -> this.messages.add(message.sender() + ": " + message.text()),
                     this.errors::add);
 
     @BeforeEach
@@ -158,6 +158,54 @@ class BotTest {
         when(event.getMessage()).thenReturn("hello");
         this.fire(ChannelMessageEvent.class, event);
         assertEquals(List.of("viewer: hello"), this.messages);
+    }
+
+    @Test
+    void messagesCarryTheBadgesThatTwitchNames() {
+        final List<TwitchMessage> shown = new CopyOnWriteArrayList<>();
+        final Map<Class<?>, Consumer<Object>> heard = new HashMap<>();
+        final TwitchChat chat = mock(TwitchChat.class, RETURNS_DEEP_STUBS);
+        capture(chat, heard);
+        when(chat.getState()).thenReturn(WebsocketConnectionState.CONNECTED);
+        when(chat.isChannelJoined("streamer")).thenReturn(true);
+        when(chat.sendMessage(any(), any(), any(), any())).thenReturn(true);
+        final Bot badged =
+                new Bot(
+                        this.executor,
+                        null,
+                        (token, backoff) -> chat,
+                        token -> Optional.of(true),
+                        this::renew,
+                        shown::add,
+                        this.errors::add);
+        badged.start(this.token(), () -> {}, () -> {});
+        this.runQueuedTasks();
+
+        final ChannelMessageEvent viewer = mock(ChannelMessageEvent.class, RETURNS_DEEP_STUBS);
+        when(viewer.getUser().getName()).thenReturn("viewer");
+        when(viewer.getMessage()).thenReturn("hi");
+        when(viewer.getMessageEvent().getBadges())
+                .thenReturn(Map.of("founder", "0", "premium", "1", "moderator", "1"));
+        heard.get(ChannelMessageEvent.class).accept(viewer);
+
+        assertTrue(badged.sendChatMessage("hello"));
+        final UserStateEvent own = mock(UserStateEvent.class, RETURNS_DEEP_STUBS);
+        when(own.getChannel().getName()).thenReturn("streamer");
+        when(own.getMessageEvent().getMessageId()).thenReturn(Optional.of("id"));
+        when(own.getMessageEvent().getNonce()).thenReturn(Optional.empty());
+        when(own.getMessageEvent().getBadges()).thenReturn(Map.of("broadcaster", "1"));
+        heard.get(UserStateEvent.class).accept(own);
+
+        assertEquals(
+                List.of(
+                        new TwitchMessage(
+                                List.of(EnumTwitchBadge.MODERATOR, EnumTwitchBadge.SUBSCRIBER),
+                                "viewer",
+                                "hi"),
+                        new TwitchMessage(
+                                List.of(EnumTwitchBadge.BROADCASTER), "streamer", "hello")),
+                shown);
+        badged.close();
     }
 
     @Test
@@ -360,7 +408,7 @@ class BotTest {
     @Test
     void formattingCodesFromTwitchAreNotRendered() {
         this.start();
-        this.bot.receiveMessage("vie§kwer", "§kx§r§ehi §");
+        this.bot.receiveMessage(Map.of(), "vie§kwer", "§kx§r§ehi §");
         assertTrue(this.bot.sendChatMessage("§cred"));
         this.twitchAccepts();
         assertEquals(List.of("viewer: xhi ", "streamer: red"), this.messages);
@@ -392,7 +440,7 @@ class BotTest {
     @Test
     void unauthorizedMessagesAreRejected() {
         assertFalse(this.bot.sendChatMessage("lost"));
-        assertTrue(this.errors.getFirst().contains("not authorised"));
+        assertTrue(this.errors.getFirst().contains("not authorized"));
         verify(this.client, never()).sendMessage(any(), any(), any(), any());
     }
 
@@ -579,7 +627,7 @@ class BotTest {
                             awaitUninterruptibly(release);
                             return Renewal.renewed(liveLogin("fresh", "refresh-two"));
                         },
-                        (sender, message) -> this.messages.add(sender + ": " + message),
+                        message -> this.messages.add(message.sender() + ": " + message.text()),
                         this.errors::add);
         renewingBot.start(
                 liveLogin("expired", "refresh-one"),
@@ -630,7 +678,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         final Thread starter =
                 Thread.ofPlatform()
@@ -674,7 +722,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         giving.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
         this.runQueuedTasks();
@@ -695,7 +743,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         reconnecting.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
         final IBackoffStrategy strategy = backoff.get();
@@ -720,7 +768,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         building.set(failing);
         assertThrows(
@@ -739,7 +787,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         assertThrows(
                 IllegalStateException.class, () -> failing.start(this.token(), () -> {}, () -> {}));
@@ -778,7 +826,7 @@ class BotTest {
                         (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         final OAuth2Credential token = this.token();
         controlled.authorize(
@@ -789,7 +837,7 @@ class BotTest {
         response.get().accept(mock(DeviceTokenResponse.class));
         assertEquals(List.of("streamer"), this.messages);
         assertEquals(
-                List.of("Twitch authorisation failed. Use /regenerateauthurl to try again."),
+                List.of("Twitch authorization failed. Use /regenerateauthurl to try again."),
                 this.errors);
         controlled.close();
     }
@@ -801,7 +849,7 @@ class BotTest {
         this.bot.close();
         assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
         verify(this.client).close();
-        this.bot.receiveMessage("viewer", "late");
+        this.bot.receiveMessage(Map.of(), "viewer", "late");
         assertTrue(this.messages.isEmpty());
         assertFalse(this.bot.sendChatMessage("late"));
     }
@@ -825,7 +873,7 @@ class BotTest {
                         (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         assertEquals(
                 URI.create(request.getCompleteUri()),
@@ -844,7 +892,7 @@ class BotTest {
                             final FutureTask<Void> callback =
                                     new FutureTask<>(
                                             () -> {
-                                                this.bot.receiveMessage("viewer", "late");
+                                                this.bot.receiveMessage(Map.of(), "viewer", "late");
                                                 return null;
                                             });
                             Thread.ofPlatform().daemon(true).start(callback);
@@ -898,7 +946,7 @@ class BotTest {
                         },
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         real.start(this.token(), () -> this.sessionEvents.add("connection lost"), () -> {});
         drop.countDown();
@@ -980,13 +1028,13 @@ class BotTest {
                         (token, backoff) -> nextClient,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(sender + ": " + message),
+                        message -> this.messages.add(message.sender() + ": " + message.text()),
                         this.errors::add);
         next.start(this.token(), () -> {}, () -> {});
         nextExecutor.submit(() -> {}).get(2, TimeUnit.SECONDS);
         assertTrue(next.sendChatMessage("hello"));
         assertFalse(this.bot.sendChatMessage("twice"));
-        this.bot.receiveMessage("viewer", "shown twice");
+        this.bot.receiveMessage(Map.of(), "viewer", "shown twice");
         verify(this.client, never()).sendMessage(any(), any(), any(), any());
         assertTrue(this.messages.isEmpty());
         twitchAccepts(nextListeners);
@@ -1011,7 +1059,7 @@ class BotTest {
                         },
                         credential -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         controlled.start(token, () -> {}, () -> {});
         verify(this.client).joinChannel("streamer");
@@ -1028,7 +1076,7 @@ class BotTest {
                         (token, backoff) -> this.client,
                         token -> Optional.of(true),
                         this::renew,
-                        (sender, message) -> this.messages.add(message),
+                        message -> this.messages.add(message.text()),
                         this.errors::add);
         doThrow(new IllegalStateException("controller close failed")).when(controller).close();
         controlled.close();

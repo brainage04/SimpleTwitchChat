@@ -44,9 +44,9 @@ public final class SimpleTwitchChatGallery implements FabricClientGameTest {
         final SimpleTwitchChatShowcase chat = new SimpleTwitchChatShowcase(context);
         // The prompt a player gets on joining. The chat was cleared after the join.
         context.runOnClient(client -> InstalledChatbot.onJoin());
-        ClientGameTestCommands.awaitChat(context, "you must authorise");
+        ClientGameTestCommands.awaitChat(context, "you must authorize");
         TwitchStandIn.get().approveLogin();
-        ClientGameTestCommands.awaitChat(context, "has now been authorised");
+        ClientGameTestCommands.awaitChat(context, "has now been authorized");
         if (gallery.wants(CHAT)) {
             gallery.arrive(
                     MEADOW,

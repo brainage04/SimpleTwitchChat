@@ -13,12 +13,12 @@ class PendingFeedbackTest {
 
     @Test
     void feedbackWithoutAPlayerIsShownInOrderOnTheNextJoin() {
-        this.feedback.send(null, player -> player.add("authorisation expired"));
+        this.feedback.send(null, player -> player.add("authorization expired"));
         this.feedback.send(null, player -> player.add("could not contact Twitch"));
         assertTrue(this.chat.isEmpty());
         this.feedback.flush(this.chat);
         this.feedback.flush(this.chat);
-        assertEquals(List.of("authorisation expired", "could not contact Twitch"), this.chat);
+        assertEquals(List.of("authorization expired", "could not contact Twitch"), this.chat);
     }
 
     @Test

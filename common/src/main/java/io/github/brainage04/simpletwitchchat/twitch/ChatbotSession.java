@@ -69,7 +69,7 @@ final class ChatbotSession {
         } catch (RuntimeException exception) {
             this.fail(
                     requestBot,
-                    "Could not start Twitch authorisation. Use /regenerateauthurl to try again.");
+                    "Could not start Twitch authorization. Use /regenerateauthurl to try again.");
         }
     }
 
@@ -140,7 +140,7 @@ final class ChatbotSession {
         }
         if (current == null) {
             this.errors.accept(
-                    "Twitch chat is not authorised. Use /regenerateauthurl to try again.");
+                    "Twitch chat is not authorized. Use /regenerateauthurl to try again.");
             return false;
         }
         return current.sendChatMessage(message);

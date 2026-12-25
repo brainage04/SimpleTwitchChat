@@ -18,6 +18,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -27,6 +28,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class TwitchStandIn {
     static final String CHANNEL = "riverside_live";
+
+    /** The viewers who are more than a passer-by. */
+    private static final Map<String, String> BADGES =
+            Map.of("MossyPebble", "moderator/1", "LanternFox", "subscriber/12");
+
 
     /** Starts the servers on first use, so that {@link #isUsed} alone starts none. */
     private static final class Holder {
@@ -150,8 +156,9 @@ public final class TwitchStandIn {
     void say(final String name, final String message) {
         final String login = name.toLowerCase(Locale.ROOT);
         this.send(
-                "@display-name=%s;room-id=1001;user-id=%d :%s!%s@%s.tmi.twitch.tv PRIVMSG #%s :%s"
+                "@badges=%s;display-name=%s;room-id=1001;user-id=%d :%s!%s@%s.tmi.twitch.tv PRIVMSG #%s :%s"
                         .formatted(
+                                BADGES.getOrDefault(name, ""),
                                 name,
                                 Integer.toUnsignedLong(name.hashCode()),
                                 login,
@@ -237,7 +244,7 @@ public final class TwitchStandIn {
                 if (reason == null) {
                     this.received.add(words[2].substring(1));
                     this.send(
-                            "@%s;id=%s :tmi.twitch.tv USERSTATE #%s"
+                            "@badges=broadcaster/1;%s;id=%s :tmi.twitch.tv USERSTATE #%s"
                                     .formatted(tags, UUID.randomUUID(), CHANNEL));
                 } else {
                     this.send(

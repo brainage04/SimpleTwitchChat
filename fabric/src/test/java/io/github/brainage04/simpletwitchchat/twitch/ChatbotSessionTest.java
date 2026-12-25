@@ -130,7 +130,7 @@ class ChatbotSessionTest {
     }
 
     @Test
-    void connectionThatGivesUpWhileStartingIsNotReportedAsAuthorised() {
+    void connectionThatGivesUpWhileStartingIsNotReportedAsAuthorized() {
         this.request();
         doAnswer(
                         invocation -> {
@@ -256,7 +256,7 @@ class ChatbotSessionTest {
     void sendingBeforeAuthorizationReportsTheMissingLogin() {
         assertFalse(this.session.sendChatMessage("hello"));
         assertEquals(
-                List.of("Twitch chat is not authorised. Use /regenerateauthurl to try again."),
+                List.of("Twitch chat is not authorized. Use /regenerateauthurl to try again."),
                 this.events);
     }
 
@@ -269,7 +269,7 @@ class ChatbotSessionTest {
         verify(this.first).close();
         assertEquals(
                 List.of(
-                        "Could not start Twitch authorisation. Use /regenerateauthurl to try again."),
+                        "Could not start Twitch authorization. Use /regenerateauthurl to try again."),
                 this.events);
         this.session.initialize();
         assertEquals(1, this.jobs.size());

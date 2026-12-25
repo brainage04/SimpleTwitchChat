@@ -101,7 +101,7 @@ public final class SimpleTwitchChatShowcase {
                 () -> {
                     // The prompt a player gets on joining. This stage starts with an empty chat.
                     this.context.runOnClient(client -> InstalledChatbot.onJoin());
-                    ClientGameTestCommands.awaitChat(this.context, "you must authorise");
+                    ClientGameTestCommands.awaitChat(this.context, "you must authorize");
                     this.rest(10);
                     this.openChat(options -> options.keyChat);
                     this.click(this.link());
@@ -116,20 +116,20 @@ public final class SimpleTwitchChatShowcase {
                     ClientGameTestStages.hold(
                             () ->
                                     ClientGameTestCommands.awaitChat(
-                                            this.context, "has now been authorised"));
+                                            this.context, "has now been authorized"));
                 });
         this.context.waitTicks(SETTLED_TICKS);
 
         this.stage(
                 "twitch.read",
                 "Read Twitch chat while you play",
-                "Viewers' messages appear in the game's chat",
+                "Messages appear in the game's chat, with the badges of moderators and subscribers",
                 () -> {
-                    this.viewer("MossyPebble", "yo hello from twitch");
+                    this.viewer("MossyPebble", "hello from twitch");
                     this.rest(16);
-                    this.viewer("LanternFox", "W cabin");
+                    this.viewer("HarborOwl", "nice cabin");
                     this.rest(16);
-                    this.viewer("MossyPebble", "bro what are we cooking next");
+                    this.viewer("LanternFox", "what are you building next?");
                 });
         this.nextStage(
                 "twitch.send",
@@ -139,7 +139,7 @@ public final class SimpleTwitchChatShowcase {
                     this.command("/twc an iron farm");
                     this.onTwitch("an iron farm");
                     this.rest(12);
-                    this.viewer("LanternFox", "LETS GOOO");
+                    this.viewer("LanternFox", "good idea");
                 });
         this.nextStage(
                 "twitch.refused",
@@ -182,7 +182,7 @@ public final class SimpleTwitchChatShowcase {
                 "/regenerateauthurl logs out and gives you a new link",
                 () -> {
                     this.command("/regenerateauthurl");
-                    ClientGameTestCommands.awaitChat(this.context, "you must authorise");
+                    ClientGameTestCommands.awaitChat(this.context, "you must authorize");
                 });
     }
 

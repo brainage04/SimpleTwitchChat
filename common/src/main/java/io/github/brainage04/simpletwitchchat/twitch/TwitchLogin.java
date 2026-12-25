@@ -51,7 +51,7 @@ final class TwitchLogin extends TwitchIdentityProvider {
     Renewal renew(final OAuth2Credential credential) {
         final String refreshToken = credential.getRefreshToken();
         if (refreshToken == null || refreshToken.isBlank()) {
-            // Nothing is left to renew with, so only a new authorisation brings the chat back.
+            // Nothing is left to renew with, so only a new authorization brings the chat back.
             return Renewal.REFUSED;
         }
         final Request request =
