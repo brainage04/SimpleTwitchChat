@@ -62,7 +62,7 @@ public final class TwitchChatCommands {
                 Component.literal(
                         "Chat messages will now be sent through %s chat by default."
                                 .formatted(twitchIsDefault ? "Twitch" : "Minecraft")),
-                ChatFormatting.YELLOW);
+                ChatFormatting.GREEN);
         return Command.SINGLE_SUCCESS;
     }
 

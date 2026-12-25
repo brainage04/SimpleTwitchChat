@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
 
 @SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
@@ -39,35 +40,35 @@ public final class TwitchNameSteps {
                 });
         ClientGameTestCommands.awaitChat(context, MESSAGE);
         context.waitTicks(2);
-        final Path picture = context.takeScreenshot("simpletwitchchat-name");
-        try (InputStream input = Files.newInputStream(picture);
-                NativeImage image = NativeImage.read(input)) {
-            context.runOnClient(client -> check(image, client));
+        final Path name = context.takeScreenshot("simpletwitchchat-name");
+        ClientGameTestCommands.clearChat(context);
+        context.runOnClient(
+                client -> client.gui.hud.getChat().addClientSystemMessage(Component.literal(" ")));
+        context.waitTicks(2);
+        final Path emptyLine = context.takeScreenshot("simpletwitchchat-empty-line");
+        try (InputStream nameInput = Files.newInputStream(name);
+                InputStream emptyInput = Files.newInputStream(emptyLine);
+                NativeImage nameImage = NativeImage.read(nameInput);
+                NativeImage emptyImage = NativeImage.read(emptyInput)) {
+            context.runOnClient(client -> check(nameImage, emptyImage, client));
         } catch (IOException failure) {
-            throw new AssertionError("Expected a readable screenshot at " + picture, failure);
+            throw new AssertionError("Expected readable screenshots at " + name, failure);
         }
     }
 
-    private static void check(final NativeImage image, final Minecraft client) {
+    private static void check(
+            final NativeImage nameImage, final NativeImage emptyImage, final Minecraft client) {
         final int scale = client.getWindow().getGuiScale();
         final int bottom = client.getWindow().getGuiScaledHeight() - CHAT_BOTTOM;
-        final int top = bottom - client.font.lineHeight;
-        final int messageEnd = CHAT_TEXT_X + client.font.width(MESSAGE);
-
         int name = 0;
-        for (int x = CHAT_TEXT_X; x < CHAT_TEXT_X + client.font.width(NAME); x++) {
-            for (int y = top; y < bottom; y++) {
-                final int pixel = image.getPixel(x * scale, y * scale);
-                name = luminance(pixel) > luminance(name) ? pixel : name;
-            }
-        }
         double box = 0.0;
-        for (int x = messageEnd + CHAT_TEXT_X; x < 2 * messageEnd; x++) {
-            for (int y = top; y < bottom; y++) {
-                box += luminance(image.getPixel(x * scale, y * scale));
+        for (int x = CHAT_TEXT_X; x < CHAT_TEXT_X + client.font.width(NAME); x++) {
+            for (int y = bottom - client.font.lineHeight; y < bottom; y++) {
+                final int pixel = nameImage.getPixel(x * scale, y * scale);
+                name = luminance(pixel) > luminance(name) ? pixel : name;
+                box = Math.max(box, luminance(emptyImage.getPixel(x * scale, y * scale)));
             }
         }
-        box /= (messageEnd - CHAT_TEXT_X) * (bottom - top);
 
         final double contrast = (luminance(name) + CONTRAST_OFFSET) / (box + CONTRAST_OFFSET);
         final boolean purple =
