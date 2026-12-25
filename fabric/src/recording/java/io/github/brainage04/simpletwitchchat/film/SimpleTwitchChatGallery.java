@@ -53,12 +53,11 @@ public final class SimpleTwitchChatGallery implements FabricClientGameTest {
                     kit(),
                     viewer -> GalleryCamp.build(viewer.level(), MEADOW, DyeColor.ORANGE));
             chat.say("found a spot for the camp");
-            chat.viewer("LanternFox", "W view");
-            chat.viewer("MossyPebble", "bro what are we cooking next");
-            chat.viewer("HarborOwl", "tower on the hill trust");
-            chat.viewer("LanternFox", "nah iron farm or we riot");
+            chat.viewer("LanternFox", "nice view");
+            chat.viewer("MossyPebble", "what are you building next?");
+            chat.viewer("HarborOwl", "a tower on the hill please");
             chat.openChat(options -> options.keyCommand);
-            chat.type("twc say less iron farm it is");
+            chat.type("twc iron farm first then the tower");
             gallery.capture(CHAT);
             chat.press(InputConstants.KEY_ESCAPE);
             context.waitForScreen(null);
