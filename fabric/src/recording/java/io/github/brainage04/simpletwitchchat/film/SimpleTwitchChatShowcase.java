@@ -42,7 +42,6 @@ public final class SimpleTwitchChatShowcase {
     private static final int LETTER_TICKS = 2;
 
     /** The mod asks Twitch once a second whether the player has approved. */
-    private static final int LOGIN_TICKS = 30;
 
     private static final int SETTLED_TICKS = 40;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
@@ -115,7 +114,6 @@ public final class SimpleTwitchChatShowcase {
                     this.press(InputConstants.KEY_ESCAPE);
                     this.context.waitForScreen(null);
                     TwitchStandIn.get().approveLogin();
-                    this.rest(LOGIN_TICKS);
                     ClientGameTestCommands.awaitChat(this.context, "has now been authorised");
                 });
         this.context.waitTicks(SETTLED_TICKS);
