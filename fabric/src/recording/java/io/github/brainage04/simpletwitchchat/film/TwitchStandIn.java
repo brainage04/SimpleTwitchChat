@@ -31,7 +31,10 @@ public final class TwitchStandIn {
 
     /** The viewers who are more than a passer-by. */
     private static final Map<String, String> BADGES =
-            Map.of("MossyPebble", "moderator/1", "LanternFox", "subscriber/12");
+            Map.of(
+                    "MossyPebble", "moderator/1",
+                    "LanternFox", "subscriber/12",
+                    "PixelFern", "vip/1");
 
     /** Starts the servers on first use, so that {@link #isUsed} alone starts none. */
     private static final class Holder {

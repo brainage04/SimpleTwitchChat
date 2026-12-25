@@ -44,6 +44,16 @@ public final class SimpleTwitchChatShowcase {
     private static final int SETTLED_TICKS = 40;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int TIMEOUT_TICKS = 200;
+    private static final int BADGE_READ_TICKS = 14;
+
+    /**
+     * The chat's first line starts 4 pixels from the left and 40 above the lower edge, and each
+     * line is 9 high (26.3 ChatComponent.java:148-165). A badge is as wide as a line is high.
+     */
+    private static final int CHAT_LEFT = 4;
+
+    private static final int CHAT_BOTTOM = 40;
+    private static final int CHAT_LINE = 9;
 
     private final ClientGameTestContext context;
 
@@ -140,6 +150,26 @@ public final class SimpleTwitchChatShowcase {
                     this.onTwitch("an iron farm");
                     this.rest(12);
                     this.viewer("LanternFox", "good idea");
+                });
+        this.nextStage(
+                "twitch.badges",
+                "See who is writing",
+                "Point at a badge to read what it stands for",
+                () -> {
+                    this.viewer("PixelFern", "iron farm when");
+                    this.rest(6);
+                    this.openChat(options -> options.keyChat);
+                    for (final String writer :
+                            List.of(
+                                    "PixelFern",
+                                    "LanternFox",
+                                    TwitchStandIn.CHANNEL,
+                                    "MossyPebble")) {
+                        ClientGameTestMouse.glideTo(this.context, this.badge(writer));
+                        this.rest(BADGE_READ_TICKS);
+                    }
+                    this.press(InputConstants.KEY_ESCAPE);
+                    this.context.waitForScreen(null);
                 });
         this.nextStage(
                 "twitch.refused",
@@ -264,6 +294,22 @@ public final class SimpleTwitchChatShowcase {
         ClientGameTestMouse.glideTo(this.context, target);
         this.rest(10);
         ClientGameTestPlayerActions.clickMouse(this.context, InputConstants.MOUSE_BUTTON_LEFT);
+    }
+
+    /** The badge in front of the writer's newest message. */
+    private Vec2 badge(final String writer) {
+        final List<String> newestFirst = ClientGameTestCommands.chatLines(this.context);
+        for (int line = 0; line < newestFirst.size(); line++) {
+            if (newestFirst.get(line).contains("[" + writer + "]")) {
+                final int fromBottom = CHAT_BOTTOM + line * CHAT_LINE + CHAT_LINE / 2;
+                return this.context.computeOnClient(
+                        client ->
+                                new Vec2(
+                                        CHAT_LEFT + CHAT_LINE / 2.0F,
+                                        client.getWindow().getGuiScaledHeight() - fromBottom));
+            }
+        }
+        throw new AssertionError("The chat has no message by " + writer);
     }
 
     Vec2 link() {
