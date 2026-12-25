@@ -1,0 +1,12 @@
+diff --git a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/PendingFeedback.java b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/PendingFeedback.java
+index fe3c119..3c2aeb4 100644
+--- a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/PendingFeedback.java
++++ b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/PendingFeedback.java
+@@ -19,7 +19,6 @@ final class PendingFeedback<P> {
+ 
+     void flush(final P player) {
+         final List<Consumer<P>> waiting = List.copyOf(this.pending);
+-        this.pending.clear();
+         waiting.forEach(message -> message.accept(player));
+     }
+ }
