@@ -7,6 +7,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestTyping;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.simpletwitchchat.command.TwitchChatCommands;
 import io.github.brainage04.simpletwitchchat.twitch.InstalledChatbot;
@@ -39,7 +40,6 @@ import net.minecraft.world.phys.Vec2;
 @SuppressWarnings("UnstableApiUsage") // Fabric's GameTest API is marked unstable
 public final class SimpleTwitchChatShowcase {
     private static final int VIEW_CHUNKS = 12;
-    private static final int LETTER_TICKS = 2;
 
     /** The mod asks Twitch once a second whether the player has approved. */
     private static final int LOGIN_TICKS = 30;
@@ -144,7 +144,7 @@ public final class SimpleTwitchChatShowcase {
         this.nextStage(
                 "twitch.refused",
                 "See why Twitch refused a message",
-                "Such as the same message twice in a row",
+                "Such as the same message sent again right away",
                 () -> {
                     TwitchStandIn.get()
                             .refuseNext(
@@ -237,10 +237,7 @@ public final class SimpleTwitchChatShowcase {
     }
 
     void type(final String text) {
-        for (final char letter : text.toCharArray()) {
-            this.context.getInput().typeChar(letter);
-            this.context.waitTicks(LETTER_TICKS);
-        }
+        ClientGameTestTyping.type(this.context, text);
     }
 
     void viewer(final String name, final String message) {
