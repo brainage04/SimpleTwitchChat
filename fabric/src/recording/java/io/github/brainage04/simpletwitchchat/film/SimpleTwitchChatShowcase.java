@@ -93,7 +93,7 @@ public final class SimpleTwitchChatShowcase {
                 "Talk to your Twitch viewers",
                 "Vanilla behavior (messages stay on the Minecraft server)",
                 () -> {
-                    this.say("Hi viewers!");
+                    this.say("hi chat");
                     ClientGameTestCommands.awaitChat(this.context, "> Hi viewers!");
                 });
 
@@ -125,21 +125,21 @@ public final class SimpleTwitchChatShowcase {
                 "Read Twitch chat while you play",
                 "Viewers' messages appear in the game's chat",
                 () -> {
-                    this.viewer("MossyPebble", "hello from Twitch!");
+                    this.viewer("MossyPebble", "yo hello from twitch");
                     this.rest(16);
-                    this.viewer("LanternFox", "love the cabin");
+                    this.viewer("LanternFox", "W cabin");
                     this.rest(16);
-                    this.viewer("MossyPebble", "what are you building next?");
+                    this.viewer("MossyPebble", "bro what are we cooking next");
                 });
         this.nextStage(
                 "twitch.send",
                 "Answer from the game",
                 "/twc or /twitchchat sends one message to Twitch",
                 () -> {
-                    this.command("/twc A lighthouse!");
-                    this.onTwitch("A lighthouse!");
+                    this.command("/twc a lighthouse");
+                    this.onTwitch("a lighthouse");
                     this.rest(12);
-                    this.viewer("LanternFox", "yes!!");
+                    this.viewer("LanternFox", "LETS GOOO");
                 });
         this.nextStage(
                 "twitch.refused",
@@ -150,7 +150,7 @@ public final class SimpleTwitchChatShowcase {
                             .refuseNext(
                                     "Your message was not sent because it is identical to the"
                                             + " previous one you sent, less than 30 seconds ago.");
-                    this.command("/twc A lighthouse!");
+                    this.command("/twc a lighthouse");
                     ClientGameTestCommands.awaitChat(this.context, "Twitch: Your message was not");
                 });
         this.stage(
@@ -161,8 +161,8 @@ public final class SimpleTwitchChatShowcase {
                     this.command("/twitchchat");
                     this.expectTwitchDefault(true);
                     this.rest(12);
-                    this.say("No commands needed now");
-                    this.onTwitch("No commands needed now");
+                    this.say("no commands needed now");
+                    this.onTwitch("no commands needed now");
                 });
         this.stage(
                 "minecraft.default",
@@ -172,7 +172,7 @@ public final class SimpleTwitchChatShowcase {
                     this.command("/twitchchat");
                     this.expectTwitchDefault(false);
                     this.rest(12);
-                    this.say("Back on the server");
+                    this.say("back on the server");
                     ClientGameTestCommands.awaitChat(this.context, "> Back on the server");
                 });
         TwitchStandIn.get().awaitApproval();
