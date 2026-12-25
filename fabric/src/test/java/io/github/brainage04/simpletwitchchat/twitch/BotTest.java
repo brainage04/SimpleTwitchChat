@@ -25,6 +25,7 @@ import com.github.twitch4j.chat.TwitchChatBuilder;
 import com.github.twitch4j.chat.events.ChatConnectionStateEvent;
 import com.github.twitch4j.chat.events.channel.ChannelMessageEvent;
 import com.github.twitch4j.chat.events.channel.ChannelNoticeEvent;
+import com.github.twitch4j.chat.events.channel.IRCMessageEvent;
 import com.github.twitch4j.chat.events.channel.UserStateEvent;
 import com.github.twitch4j.client.websocket.domain.WebsocketConnectionState;
 import com.github.twitch4j.util.IBackoffStrategy;
@@ -43,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -57,6 +59,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -186,6 +189,8 @@ class BotTest {
         when(viewer.getMessage()).thenReturn("hi");
         when(viewer.getMessageEvent().getBadges())
                 .thenReturn(Map.of("founder", "0", "premium", "1", "moderator", "1"));
+        when(viewer.getMessageEvent().getSubscriptionTier()).thenReturn(OptionalInt.empty());
+        when(viewer.getMessageEvent().getSubscriberMonths()).thenReturn(OptionalInt.of(16));
         heard.get(ChannelMessageEvent.class).accept(viewer);
 
         assertTrue(badged.sendChatMessage("hello"));
@@ -199,13 +204,47 @@ class BotTest {
         assertEquals(
                 List.of(
                         new TwitchMessage(
-                                List.of(EnumTwitchBadge.MODERATOR, EnumTwitchBadge.SUBSCRIBER),
+                                List.of(
+                                        new TwitchBadge(EnumTwitchBadge.MODERATOR, "Moderator"),
+                                        new TwitchBadge(
+                                                EnumTwitchBadge.SUBSCRIBER, "Founder (16 months)")),
                                 "viewer",
                                 "hi"),
                         new TwitchMessage(
-                                List.of(EnumTwitchBadge.BROADCASTER), "streamer", "hello")),
+                                List.of(
+                                        new TwitchBadge(
+                                                EnumTwitchBadge.BROADCASTER, "Broadcaster")),
+                                "streamer",
+                                "hello")),
                 shown);
         badged.close();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "subscriber/12, 1, 16, Subscriber (16 months)",
+        "subscriber/0, 1, 1, Subscriber (1 month)",
+        "subscriber/2012, 2, 14, Tier 2 Subscriber (14 months)",
+        "subscriber/3006, 3,, Tier 3 Subscriber",
+        "founder/0,, 30, Founder (30 months)",
+        "vip/1,,, VIP",
+    })
+    void aSubscribersBadgeTellsTheTierAndTheMonths(
+            final String badge,
+            final Integer tier,
+            final Integer months,
+            final String label) {
+        final IRCMessageEvent message = mock(IRCMessageEvent.class);
+        final String[] tag = badge.split("/");
+        when(message.getBadges()).thenReturn(Map.of(tag[0], tag[1]));
+        when(message.getSubscriptionTier()).thenReturn(optional(tier));
+        when(message.getSubscriberMonths()).thenReturn(optional(months));
+        assertEquals(
+                List.of(label), TwitchBadge.of(message).stream().map(TwitchBadge::label).toList());
+    }
+
+    private static OptionalInt optional(final Integer value) {
+        return value == null ? OptionalInt.empty() : OptionalInt.of(value);
     }
 
     @Test
@@ -408,7 +447,7 @@ class BotTest {
     @Test
     void formattingCodesFromTwitchAreNotRendered() {
         this.start();
-        this.bot.receiveMessage(Map.of(), "vie§kwer", "§kx§r§ehi §");
+        this.bot.receiveMessage(List.of(), "vie§kwer", "§kx§r§ehi §");
         assertTrue(this.bot.sendChatMessage("§cred"));
         this.twitchAccepts();
         assertEquals(List.of("viewer: xhi ", "streamer: red"), this.messages);
@@ -849,7 +888,7 @@ class BotTest {
         this.bot.close();
         assertTrue(this.executor.awaitTermination(2, TimeUnit.SECONDS));
         verify(this.client).close();
-        this.bot.receiveMessage(Map.of(), "viewer", "late");
+        this.bot.receiveMessage(List.of(), "viewer", "late");
         assertTrue(this.messages.isEmpty());
         assertFalse(this.bot.sendChatMessage("late"));
     }
@@ -892,7 +931,7 @@ class BotTest {
                             final FutureTask<Void> callback =
                                     new FutureTask<>(
                                             () -> {
-                                                this.bot.receiveMessage(Map.of(), "viewer", "late");
+                                                this.bot.receiveMessage(List.of(), "viewer", "late");
                                                 return null;
                                             });
                             Thread.ofPlatform().daemon(true).start(callback);
@@ -1034,7 +1073,7 @@ class BotTest {
         nextExecutor.submit(() -> {}).get(2, TimeUnit.SECONDS);
         assertTrue(next.sendChatMessage("hello"));
         assertFalse(this.bot.sendChatMessage("twice"));
-        this.bot.receiveMessage(Map.of(), "viewer", "shown twice");
+        this.bot.receiveMessage(List.of(), "viewer", "shown twice");
         verify(this.client, never()).sendMessage(any(), any(), any(), any());
         assertTrue(this.messages.isEmpty());
         twitchAccepts(nextListeners);

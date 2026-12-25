@@ -4,10 +4,6 @@ import io.github.brainage04.simpletwitchchat.SimpleTwitchChat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.data.AtlasIds;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.network.chat.contents.objects.AtlasSprite;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -43,13 +39,7 @@ enum EnumTwitchBadge {
                 SimpleTwitchChat.MOD_ID, "badge/" + this.twitchIds.getFirst());
     }
 
-    Component icon() {
-        return Component.object(
-                        new AtlasSprite(AtlasIds.GUI, this.sprite()),
-                        Component.literal("[" + this.title + "]"))
-                .withStyle(
-                        style ->
-                                style.withHoverEvent(
-                                        new HoverEvent.ShowText(Component.literal(this.title))));
+    String title() {
+        return this.title;
     }
 }

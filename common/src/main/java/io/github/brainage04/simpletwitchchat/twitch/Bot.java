@@ -23,7 +23,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -216,7 +215,7 @@ public class Bot {
                 ChannelMessageEvent.class,
                 event ->
                         this.receiveMessage(
-                                event.getMessageEvent().getBadges(),
+                                TwitchBadge.of(event.getMessageEvent()),
                                 event.getUser().getName(),
                                 event.getMessage()));
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
@@ -256,7 +255,7 @@ public class Bot {
     }
 
     void receiveMessage(
-            final Map<String, String> badges, final String sender, final String message) {
+            final List<TwitchBadge> badges, final String sender, final String message) {
         if (!this.closed) {
             this.show(badges, sender, message);
         }
@@ -300,13 +299,13 @@ public class Bot {
             this.underWay = null;
             this.sendNext();
         }
-        this.show(event.getMessageEvent().getBadges(), sender, accepted);
+        this.show(TwitchBadge.of(event.getMessageEvent()), sender, accepted);
     }
 
-    private void show(final Map<String, String> badges, final String sender, final String message) {
+    private void show(
+            final List<TwitchBadge> badges, final String sender, final String message) {
         this.messages.accept(
-                new TwitchMessage(
-                        EnumTwitchBadge.of(badges), plainText(sender), plainText(message)));
+                new TwitchMessage(badges, plainText(sender), plainText(message)));
     }
 
     /**

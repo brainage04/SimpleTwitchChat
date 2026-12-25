@@ -6,7 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
+import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -38,7 +38,7 @@ public final class TwitchNameSteps {
                 client -> {
                     final Bot bot = new Bot();
                     try {
-                        bot.receiveMessage(Map.of(), "riverside_live", "iron farm when");
+                        bot.receiveMessage(List.of(), "riverside_live", "iron farm when");
                     } finally {
                         bot.close();
                     }
@@ -77,7 +77,11 @@ public final class TwitchNameSteps {
                     final Bot bot = new Bot();
                     try {
                         bot.receiveMessage(
-                                Map.of("broadcaster", "1"), "riverside_live", "iron farm when");
+                                List.of(
+                                        new TwitchBadge(
+                                                EnumTwitchBadge.BROADCASTER, "Broadcaster")),
+                                "riverside_live",
+                                "iron farm when");
                     } finally {
                         bot.close();
                     }

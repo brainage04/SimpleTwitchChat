@@ -5,7 +5,7 @@ SimpleTwitchChat is a client-side Fabric and NeoForge mod for Minecraft 26.3 tha
 ## Features
 
 - **Twitch chat in Minecraft**: your Twitch chat messages appear in your Minecraft chat
-- **Badges**: the streamer, moderators, VIPs and subscribers have their badge before their name, as on Twitch
+- **Badges**: the streamer, moderators, VIPs and subscribers have their badge before their name, as on Twitch, and pointing at a subscriber's badge shows the tier and the months
 - **Minecraft chat in Twitch**: your Minecraft chat messages appear in your Twitch chat when you use the `/twitchchat` commands
 - **Authorization**: each time you launch Minecraft, authorize the SimpleTwitchChat bot when prompted in chat, and without it you cannot send or view messages in your Twitch chat. Once a message in your Minecraft chat confirms the bot is authorized, you can view and send Twitch chat messages from Minecraft
 - **Automatic renewal**: while the game runs, the mod renews that authorization on its own with the authorization it already holds, without asking for your username or password, a new authorization link appears only when Twitch refuses the renewal, and while Twitch cannot be reached the mod tries the renewal again at its next hourly check

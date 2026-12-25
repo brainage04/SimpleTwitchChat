@@ -44,7 +44,7 @@ public final class SimpleTwitchChatShowcase {
     private static final int SETTLED_TICKS = 40;
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int TIMEOUT_TICKS = 200;
-    private static final int BADGE_READ_TICKS = 14;
+    private static final int BADGE_READ_TICKS = 20;
 
     /**
      * The chat's first line starts 4 pixels from the left and 40 above the lower edge, and each
@@ -154,7 +154,7 @@ public final class SimpleTwitchChatShowcase {
         this.nextStage(
                 "twitch.badges",
                 "See who is writing",
-                "Point at a badge to read what it stands for",
+                "Point at a badge to read what it stands for, and how long somebody has subscribed",
                 () -> {
                     this.viewer("PixelFern", "iron farm when");
                     this.rest(6);

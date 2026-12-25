@@ -36,6 +36,9 @@ public final class TwitchStandIn {
                     "LanternFox", "subscriber/12",
                     "PixelFern", "vip/1");
 
+    /** Twitch names the months of a subscriber here. */
+    private static final Map<String, String> BADGE_INFO = Map.of("LanternFox", "subscriber/16");
+
     /** Starts the servers on first use, so that {@link #isUsed} alone starts none. */
     private static final class Holder {
         private static final TwitchStandIn INSTANCE = new TwitchStandIn();
@@ -158,8 +161,9 @@ public final class TwitchStandIn {
     void say(final String name, final String message) {
         final String login = name.toLowerCase(Locale.ROOT);
         this.send(
-                "@badges=%s;display-name=%s;room-id=1001;user-id=%d :%s!%s@%s.tmi.twitch.tv PRIVMSG #%s :%s"
+                "@badge-info=%s;badges=%s;display-name=%s;room-id=1001;user-id=%d :%s!%s@%s.tmi.twitch.tv PRIVMSG #%s :%s"
                         .formatted(
+                                BADGE_INFO.getOrDefault(name, ""),
                                 BADGES.getOrDefault(name, ""),
                                 name,
                                 Integer.toUnsignedLong(name.hashCode()),
