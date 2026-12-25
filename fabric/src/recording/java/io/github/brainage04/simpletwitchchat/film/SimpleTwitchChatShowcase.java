@@ -161,10 +161,10 @@ public final class SimpleTwitchChatShowcase {
                     this.openChat(options -> options.keyChat);
                     for (final String writer :
                             List.of(
-                                    "PixelFern",
-                                    "LanternFox",
+                                    "pixelfern",
+                                    "lanternfox",
                                     TwitchStandIn.CHANNEL,
-                                    "MossyPebble")) {
+                                    "mossypebble")) {
                         ClientGameTestMouse.glideTo(this.context, this.badge(writer));
                         this.rest(BADGE_READ_TICKS);
                     }
@@ -296,7 +296,7 @@ public final class SimpleTwitchChatShowcase {
         ClientGameTestPlayerActions.clickMouse(this.context, InputConstants.MOUSE_BUTTON_LEFT);
     }
 
-    /** The badge in front of the writer's newest message. */
+    /** The badge in front of the newest message of a Twitch login, which is in lower case. */
     private Vec2 badge(final String writer) {
         final List<String> newestFirst = ClientGameTestCommands.chatLines(this.context);
         for (int line = 0; line < newestFirst.size(); line++) {
