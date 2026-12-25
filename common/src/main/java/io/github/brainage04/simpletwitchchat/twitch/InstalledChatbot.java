@@ -55,6 +55,7 @@ public class InstalledChatbot {
                                 style.withClickEvent(click)
                                         .withHoverEvent(
                                                 new HoverEvent.ShowText(Component.literal(hover)))
+                                        .withColor(ChatFormatting.AQUA)
                                         .withUnderlined(true));
     }
 
@@ -90,7 +91,7 @@ public class InstalledChatbot {
                     FeedbackUtils.sendMessage(
                             player,
                             getAuthText(activationUri).append("\n").append(getRegenText()),
-                            ChatFormatting.YELLOW);
+                            ChatFormatting.WHITE);
                 });
     }
 
