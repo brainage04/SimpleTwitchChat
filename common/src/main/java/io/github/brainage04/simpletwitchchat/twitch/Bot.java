@@ -254,8 +254,7 @@ public class Bot {
         return true;
     }
 
-    void receiveMessage(
-            final List<TwitchBadge> badges, final String sender, final String message) {
+    void receiveMessage(final List<TwitchBadge> badges, final String sender, final String message) {
         if (!this.closed) {
             this.show(badges, sender, message);
         }
@@ -302,10 +301,8 @@ public class Bot {
         this.show(TwitchBadge.of(event.getMessageEvent()), sender, accepted);
     }
 
-    private void show(
-            final List<TwitchBadge> badges, final String sender, final String message) {
-        this.messages.accept(
-                new TwitchMessage(badges, plainText(sender), plainText(message)));
+    private void show(final List<TwitchBadge> badges, final String sender, final String message) {
+        this.messages.accept(new TwitchMessage(badges, plainText(sender), plainText(message)));
     }
 
     /**

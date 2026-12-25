@@ -230,10 +230,7 @@ class BotTest {
         "vip/1,,, VIP",
     })
     void aSubscribersBadgeTellsTheTierAndTheMonths(
-            final String badge,
-            final Integer tier,
-            final Integer months,
-            final String label) {
+            final String badge, final Integer tier, final Integer months, final String label) {
         final IRCMessageEvent message = mock(IRCMessageEvent.class);
         final String[] tag = badge.split("/");
         when(message.getBadges()).thenReturn(Map.of(tag[0], tag[1]));
@@ -931,7 +928,8 @@ class BotTest {
                             final FutureTask<Void> callback =
                                     new FutureTask<>(
                                             () -> {
-                                                this.bot.receiveMessage(List.of(), "viewer", "late");
+                                                this.bot.receiveMessage(
+                                                        List.of(), "viewer", "late");
                                                 return null;
                                             });
                             Thread.ofPlatform().daemon(true).start(callback);
