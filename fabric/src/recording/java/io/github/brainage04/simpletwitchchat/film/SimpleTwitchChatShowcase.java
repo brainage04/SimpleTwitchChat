@@ -94,7 +94,7 @@ public final class SimpleTwitchChatShowcase {
                 "Vanilla behavior (messages stay on the Minecraft server)",
                 () -> {
                     this.say("hi chat");
-                    ClientGameTestCommands.awaitChat(this.context, "> Hi viewers!");
+                    ClientGameTestCommands.awaitChat(this.context, "> hi chat");
                 });
 
         this.stage(
@@ -173,7 +173,7 @@ public final class SimpleTwitchChatShowcase {
                     this.expectTwitchDefault(false);
                     this.rest(12);
                     this.say("back on the server");
-                    ClientGameTestCommands.awaitChat(this.context, "> Back on the server");
+                    ClientGameTestCommands.awaitChat(this.context, "> back on the server");
                 });
         TwitchStandIn.get().awaitApproval();
         this.stage(
