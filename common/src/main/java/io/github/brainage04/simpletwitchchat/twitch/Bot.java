@@ -303,8 +303,7 @@ public class Bot {
         this.show(event.getMessageEvent().getBadges(), sender, accepted);
     }
 
-    private void show(
-            final Map<String, String> badges, final String sender, final String message) {
+    private void show(final Map<String, String> badges, final String sender, final String message) {
         this.messages.accept(
                 new TwitchMessage(
                         EnumTwitchBadge.of(badges), plainText(sender), plainText(message)));

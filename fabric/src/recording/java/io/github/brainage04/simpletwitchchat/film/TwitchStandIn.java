@@ -33,7 +33,6 @@ public final class TwitchStandIn {
     private static final Map<String, String> BADGES =
             Map.of("MossyPebble", "moderator/1", "LanternFox", "subscriber/12");
 
-
     /** Starts the servers on first use, so that {@link #isUsed} alone starts none. */
     private static final class Holder {
         private static final TwitchStandIn INSTANCE = new TwitchStandIn();

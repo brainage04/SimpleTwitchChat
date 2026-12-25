@@ -13,8 +13,7 @@ record TwitchMessage(List<EnumTwitchBadge> badges, String sender, String text) {
         for (final EnumTwitchBadge badge : this.badges) {
             line.append(badge.icon()).append(" ");
         }
-        return line.append(
-                        Component.literal("[%s] ".formatted(this.sender)).withColor(NAME_COLOUR))
+        return line.append(Component.literal("[%s] ".formatted(this.sender)).withColor(NAME_COLOUR))
                 .append(this.text);
     }
 }
