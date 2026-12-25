@@ -228,8 +228,10 @@ class BotTest {
         "subscriber/3006, 3,, Tier 3 Subscriber",
         "founder/0,, 30, Founder (30 months)",
         "vip/1,,, VIP",
+        "moderator/1,,, Moderator",
+        "lead_moderator/1,,, Lead Moderator",
     })
-    void aSubscribersBadgeTellsTheTierAndTheMonths(
+    void aBadgeTellsAsMuchAsTwitchSends(
             final String badge, final Integer tier, final Integer months, final String label) {
         final IRCMessageEvent message = mock(IRCMessageEvent.class);
         final String[] tag = badge.split("/");

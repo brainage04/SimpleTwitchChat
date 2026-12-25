@@ -13,6 +13,7 @@ import net.minecraft.network.chat.contents.objects.AtlasSprite;
  */
 record TwitchBadge(EnumTwitchBadge kind, String label) {
     private static final String FOUNDER = "founder";
+    private static final String LEAD_MODERATOR = "lead_moderator";
 
     static List<TwitchBadge> of(final IRCMessageEvent message) {
         return EnumTwitchBadge.of(message.getBadges()).stream()
@@ -21,6 +22,9 @@ record TwitchBadge(EnumTwitchBadge kind, String label) {
     }
 
     private static String label(final EnumTwitchBadge kind, final IRCMessageEvent message) {
+        if (message.getBadges().containsKey(LEAD_MODERATOR) && kind == EnumTwitchBadge.MODERATOR) {
+            return "Lead Moderator";
+        }
         if (kind != EnumTwitchBadge.SUBSCRIBER) {
             return kind.title();
         }
