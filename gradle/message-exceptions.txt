@@ -1,0 +1,2 @@
+SETTING_KEY | ^(\[Broadcaster\] )?\[riverside_live\] iron farm when$ | The badge and contrast tests use a Twitch username with an underscore.
+COLORS | ^\[riverside_live\] iron farm when$ | The contrast test measures the viewer's Twitch name color on screen.
