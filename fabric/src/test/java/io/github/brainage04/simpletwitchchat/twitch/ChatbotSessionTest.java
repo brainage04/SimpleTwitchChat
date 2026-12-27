@@ -96,7 +96,6 @@ class ChatbotSessionTest {
     void sendingWhileConnectedGoesThroughTheBot() {
         this.connect();
         when(this.first.sendChatMessage("hello")).thenReturn(true);
-        when(this.first.sendChatMessage("rejected")).thenReturn(false);
         assertTrue(this.session.sendChatMessage("hello"));
         assertFalse(this.session.sendChatMessage("rejected"));
         assertTrue(this.events.isEmpty());

@@ -494,19 +494,6 @@ class BotTest {
     }
 
     @Test
-    void expiredLoginStopsSendingAndIsReportedOnce() {
-        this.start();
-        this.loginValid.set(Optional.of(false));
-        this.bot.checkLogin();
-        this.bot.checkLogin();
-        assertEquals(List.of("login expired"), this.sessionEvents);
-        assertFalse(this.bot.sendChatMessage("lost"));
-        verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
-        assertTrue(this.messages.isEmpty());
-        assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
-    }
-
-    @Test
     void reconnectChecksTheLoginBeforeSendingAgain() {
         this.start();
         this.loginValid.set(Optional.of(false));
@@ -569,6 +556,7 @@ class BotTest {
         assertFalse(this.bot.sendChatMessage("lost"));
         verify(this.client, never()).sendMessage(eq("streamer"), eq("lost"), any(), any());
         verify(this.client, never()).reconnect();
+        assertTrue(this.messages.isEmpty());
         assertEquals(List.of(Bot.NOT_CONNECTED), this.errors);
     }
 
@@ -698,7 +686,6 @@ class BotTest {
         assertEquals(1, periodic.size());
         final long delay = periodic.getFirst().getDelay(TimeUnit.MINUTES);
         assertTrue(delay > 58 && delay <= 60, "first check in " + delay + " minutes");
-        assertEquals(Duration.ofHours(1), Bot.LOGIN_CHECK_PERIOD);
     }
 
     @Test
