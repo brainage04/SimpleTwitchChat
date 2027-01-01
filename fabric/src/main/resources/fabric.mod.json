@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${mod_version}",
+	"name": "${mod_name}",
+	"description": "Shows your Twitch chat in game and sends your messages to it",
+	"authors": [
+		"brainage04"
+	],
+	"contact": {
+		"homepage": "https://github.com/brainage04/SimpleTwitchChat",
+		"sources": "https://github.com/brainage04/SimpleTwitchChat",
+		"issues": "https://github.com/brainage04/SimpleTwitchChat/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/simpletwitchchat/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"io.github.brainage04.simpletwitchchat.fabric.SimpleTwitchChatFabric"
+		]
+	},
+	"mixins": [
+		"simpletwitchchat.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=${java_version}",
+		"fabric-api": "*"
+	}
+}

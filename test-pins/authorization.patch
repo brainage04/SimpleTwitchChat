@@ -1,0 +1,13 @@
+diff --git a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/ChatbotSession.java b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/ChatbotSession.java
+index d6ffb72..d6d2b23 100644
+--- a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/ChatbotSession.java
++++ b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/ChatbotSession.java
+@@ -140,7 +140,7 @@ final class ChatbotSession {
+         }
+         if (current == null) {
+             this.errors.accept(
+-                    "Twitch chat is not authorized. Use /regenerateauthurl to try again.");
++                    "Twitch chat is offline. Use /regenerateauthurl to try again.");
+             return false;
+         }
+         return current.sendChatMessage(message);

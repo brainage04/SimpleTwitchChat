@@ -1,0 +1,3 @@
+LABEL_MISSING | ^(\[Broadcaster\] )?\[riverside_live\] iron farm when$ | Incoming Twitch messages start with the viewer's badge or name rather than the mod name.
+SETTING_KEY | ^(\[Broadcaster\] )?\[riverside_live\] iron farm when$ | The badge and contrast tests use a Twitch username with an underscore.
+COLORS | ^\[riverside_live\] iron farm when$ | The contrast test measures the viewer's Twitch name color on screen.

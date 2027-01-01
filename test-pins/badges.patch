@@ -1,0 +1,13 @@
+diff --git a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/EnumTwitchBadge.java b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/EnumTwitchBadge.java
+index bfebcb4..4d2bdfa 100644
+--- a/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/EnumTwitchBadge.java
++++ b/common/src/main/java/io/github/brainage04/simpletwitchchat/twitch/EnumTwitchBadge.java
+@@ -15,7 +15,7 @@ enum EnumTwitchBadge {
+     BROADCASTER("Broadcaster", "broadcaster"),
+     MODERATOR("Moderator", "moderator", "lead_moderator"),
+     VIP("VIP", "vip"),
+-    SUBSCRIBER("Subscriber", "subscriber", "founder");
++    SUBSCRIBER("Subscriber", "subscriber");
+ 
+     private static final EnumTwitchBadge[] VALUES = values();
+ 

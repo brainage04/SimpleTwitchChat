@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "io.github.brainage04.simpletwitchchat.film.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"BotMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -1,0 +1,6 @@
+dependencies {
+	implementation files(configurations.twitchLibraries)
+	configurations.twitchLibraries.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+		include("${artifact.moduleVersion.id.group}:${artifact.name}:${artifact.moduleVersion.id.version}") { transitive = false }
+	}
+}
