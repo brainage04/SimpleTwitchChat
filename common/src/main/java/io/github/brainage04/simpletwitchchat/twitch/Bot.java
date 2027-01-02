@@ -8,7 +8,9 @@ import com.github.twitch4j.auth.domain.TwitchScopes;
 import com.github.twitch4j.auth.providers.TwitchIdentityProvider;
 import com.github.twitch4j.chat.TwitchChat;
 import com.github.twitch4j.chat.TwitchChatBuilder;
+import com.github.twitch4j.chat.events.AbstractChannelMessageEvent;
 import com.github.twitch4j.chat.events.ChatConnectionStateEvent;
+import com.github.twitch4j.chat.events.channel.ChannelMessageActionEvent;
 import com.github.twitch4j.chat.events.channel.ChannelMessageEvent;
 import com.github.twitch4j.chat.events.channel.ChannelNoticeEvent;
 import com.github.twitch4j.chat.events.channel.UserStateEvent;
@@ -23,6 +25,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -76,6 +79,7 @@ public class Bot {
     private final Deque<String> waiting = new ArrayDeque<>();
 
     private Outgoing underWay;
+    private boolean dispatching;
     private final Set<String> acceptedIds = new HashSet<>();
     private TwitchChat client;
     private String username;
@@ -83,6 +87,7 @@ public class Bot {
     private Runnable connectionLost;
     private Runnable loginExpired;
     private boolean loginConfirmed;
+    private long connectionGeneration;
     private boolean renewedDuringConnect;
     private boolean building;
     private volatile boolean closed;
@@ -140,6 +145,11 @@ public class Bot {
 
     public URI authorize(
             final Consumer<OAuth2Credential> authorized, final Consumer<String> failed) {
+        synchronized (this) {
+            if (this.closed) {
+                throw new IllegalStateException("Twitch bot is closed.");
+            }
+        }
         final var request =
                 this.controller.startOAuth2DeviceAuthorizationGrantType(
                         this.identityProvider,
@@ -211,13 +221,8 @@ public class Bot {
             throw new IllegalArgumentException("Twitch did not provide an account name.");
         }
         final var events = built.getEventManager();
-        events.onEvent(
-                ChannelMessageEvent.class,
-                event ->
-                        this.receiveMessage(
-                                TwitchBadge.of(event.getMessageEvent()),
-                                event.getUser().getName(),
-                                event.getMessage()));
+        events.onEvent(ChannelMessageEvent.class, this::receiveChannelMessage);
+        events.onEvent(ChannelMessageActionEvent.class, this::receiveChannelMessage);
         events.onEvent(ChannelNoticeEvent.class, this::receiveNotice);
         events.onEvent(UserStateEvent.class, this::receiveUserState);
         events.onEvent(ChatConnectionStateEvent.class, this::connectionChanged);
@@ -260,18 +265,34 @@ public class Bot {
         }
     }
 
+    private void receiveChannelMessage(final AbstractChannelMessageEvent event) {
+        this.receiveMessage(
+                TwitchBadge.of(event.getMessageEvent()),
+                event.getUser() == null ? null : event.getUser().getName(),
+                event.getMessage());
+    }
+
     private void receiveNotice(final ChannelNoticeEvent event) {
+        final boolean dispatch;
         synchronized (this) {
             if (!this.isOwnChannel(event.getChannel().getName())) {
                 return;
             }
             final String id = event.getMsgId();
-            if (id != null && id.startsWith(REFUSED_MESSAGE)) {
+            final boolean refused = id != null && id.startsWith(REFUSED_MESSAGE);
+            dispatch = refused && this.underWay != null;
+            if (dispatch) {
                 this.underWay = null;
-                this.sendNext();
+                this.dispatching = true;
             }
         }
-        this.errors.accept("Twitch: " + plainText(event.getMessage()));
+        try {
+            this.errors.accept("Twitch: " + plainText(event.getMessage()));
+        } finally {
+            if (dispatch) {
+                this.finishDispatch();
+            }
+        }
     }
 
     /**
@@ -296,9 +317,18 @@ public class Bot {
             sender = this.username;
             accepted = this.underWay.text();
             this.underWay = null;
-            this.sendNext();
+            this.dispatching = true;
         }
-        this.show(TwitchBadge.of(event.getMessageEvent()), sender, accepted);
+        try {
+            this.show(TwitchBadge.of(event.getMessageEvent()), sender, accepted);
+        } finally {
+            this.finishDispatch();
+        }
+    }
+
+    private synchronized void finishDispatch() {
+        this.dispatching = false;
+        this.sendNext();
     }
 
     private void show(final List<TwitchBadge> badges, final String sender, final String message) {
@@ -323,13 +353,21 @@ public class Bot {
     }
 
     private boolean isReady() {
-        return this.loginConfirmed
-                && this.client.getState() == WebsocketConnectionState.CONNECTED
-                && this.client.isChannelJoined(this.username);
+        final TwitchChat current = this.client;
+        final String account = this.username;
+        return !this.closed
+                && this.loginConfirmed
+                && current != null
+                && account != null
+                && current.getState() == WebsocketConnectionState.CONNECTED
+                && current.isChannelJoined(account);
     }
 
     private void sendNext() {
-        while (this.underWay == null && !this.waiting.isEmpty() && this.isReady()) {
+        while (this.underWay == null
+                && !this.dispatching
+                && !this.waiting.isEmpty()
+                && this.isReady()) {
             if (!this.submit(this.waiting.poll())) {
                 this.errors.accept(NOT_SENT);
             }
@@ -366,6 +404,7 @@ public class Bot {
             }
             // After failed reconnects twitch4j logs in anonymously when it finds the token
             // invalid (TwitchChat.java:351-354), so a connection says nothing about the login.
+            this.connectionGeneration++;
             this.loginConfirmed = false;
             this.executor.execute(this::checkLogin);
         }
@@ -373,23 +412,34 @@ public class Bot {
 
     /** A new connection does not answer what went out on the old one. */
     private void connectionEnded() {
+        final boolean unconfirmed;
         synchronized (this) {
-            if (this.closed || this.underWay == null) {
+            if (this.closed) {
                 return;
             }
+            this.connectionGeneration++;
+            this.renewedDuringConnect = false;
+            this.loginConfirmed = false;
+            unconfirmed = this.underWay != null;
             this.underWay = null;
         }
-        this.errors.accept(NOT_CONFIRMED);
+        if (unconfirmed) {
+            this.errors.accept(NOT_CONFIRMED);
+        }
     }
 
     void checkLogin() {
         final OAuth2Credential checked;
+        final String checkedToken;
+        final long generation;
         TwitchChat reconnecting = null;
         synchronized (this) {
             if (this.closed || this.credential == null) {
                 return;
             }
             checked = this.credential;
+            checkedToken = checked.getAccessToken();
+            generation = this.connectionGeneration;
             // A renewal that landed while a connection was being made cannot reconnect during it:
             // twitch4j sends the rest of that socket's handshake through the connection, which by
             // then carries the new one (TwitchChat.java:476-486, WebsocketConnection.java:305-311).
@@ -408,7 +458,7 @@ public class Bot {
         // Empty means Twitch could not be asked (TwitchLogin.isCredentialValid), so the next check
         // asks again.
         if (this.loginCheck.apply(checked).orElse(true)) {
-            this.confirmLogin(checked);
+            this.confirmLogin(checked, checkedToken, generation);
             return;
         }
         // Each refresh spends the refresh token and returns a new one, so two threads renewing the
@@ -418,21 +468,33 @@ public class Bot {
             return;
         }
         try {
-            this.renewLogin(checked);
+            this.renewLogin(checked, checkedToken);
         } finally {
             this.renewing.set(false);
         }
     }
 
-    private synchronized void confirmLogin(final OAuth2Credential checked) {
-        if (!this.closed && this.credential == checked) {
+    private synchronized void confirmLogin(
+            final OAuth2Credential checked, final String checkedToken, final long generation) {
+        // A reconnect reuses the same credential object, and renewal updates it in place.
+        if (!this.closed
+                && this.connectionGeneration == generation
+                && this.credential == checked
+                && Objects.equals(checkedToken, checked.getAccessToken())) {
             this.loginConfirmed = true;
             this.sendNext();
         }
     }
 
     /** Renews the login once: a refusal asks for a new login, an unclear answer waits. */
-    private void renewLogin(final OAuth2Credential checked) {
+    private void renewLogin(final OAuth2Credential checked, final String checkedToken) {
+        synchronized (this) {
+            if (this.closed
+                    || this.credential != checked
+                    || !Objects.equals(checkedToken, checked.getAccessToken())) {
+                return;
+            }
+        }
         Renewal renewal;
         try {
             renewal = this.renewal.apply(checked);
@@ -461,6 +523,7 @@ public class Bot {
                     }
                 }
                 case REFUSED -> {
+                    this.renewedDuringConnect = false;
                     this.loginConfirmed = false;
                     if (!this.waiting.isEmpty()) {
                         this.waiting.clear();
@@ -469,7 +532,10 @@ public class Bot {
                     expired = this.loginExpired;
                     this.loginExpired = null;
                 }
-                case UNKNOWN -> this.loginConfirmed = false;
+                case UNKNOWN -> {
+                    this.renewedDuringConnect = false;
+                    this.loginConfirmed = false;
+                }
             }
         }
         if (reconnecting != null) {
@@ -497,6 +563,11 @@ public class Bot {
     }
 
     private void reconnect(final TwitchChat chat) {
+        synchronized (this) {
+            if (this.closed || this.client != chat) {
+                return;
+            }
+        }
         try {
             chat.reconnect();
         } catch (RuntimeException exception) {
@@ -527,7 +598,7 @@ public class Bot {
             this.errors.accept(NOT_CONNECTED);
             return false;
         }
-        if (this.underWay != null) {
+        if (this.underWay != null || this.dispatching) {
             this.waiting.add(message);
             return true;
         }
@@ -594,6 +665,9 @@ public class Bot {
     // Twitch text comes from viewers. Vanilla refuses these codes in player chat
     // (ServerGamePacketListenerImpl.java:1714-1716, StringUtil.java:62-63).
     static String plainText(final String text) {
+        if (text == null) {
+            return "";
+        }
         return StringUtil.filterText(ChatFormatting.stripFormatting(text));
     }
 

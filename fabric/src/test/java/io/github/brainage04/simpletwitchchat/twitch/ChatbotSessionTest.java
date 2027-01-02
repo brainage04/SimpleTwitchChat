@@ -168,6 +168,17 @@ class ChatbotSessionTest {
     }
 
     @Test
+    void shutdownIsTerminal() {
+        this.session.close();
+        this.session.initialize();
+        this.session.regenerate();
+        assertNull(this.session.getActivationUri());
+        assertTrue(this.jobs.isEmpty());
+        verify(this.first, never()).executeAuthorization(any());
+        verify(this.second, never()).executeAuthorization(any());
+    }
+
+    @Test
     void shutdownIgnoresLateAuthorizationAndIsIdempotent() {
         this.request();
         this.session.close();
