@@ -1,0 +1,47 @@
+def isSplitTwitchArtifact = { String name ->
+	name == 'twitch4j-common' || name == 'twitch4j-util'
+}
+
+// twitch4j-common and twitch4j-util share com.github.twitch4j.common.{config,util}.
+// Forge 68 loads every Jar-in-Jar and runtime library into a JPMS module layer that
+// rejects split packages, so merge the two jars into one module on Forge.
+def mergeTwitchCommonJar = tasks.register('mergeTwitchCommonJar', Jar) {
+	archiveBaseName = 'twitch4j-common-merged'
+	archiveVersion = rootProject.twitch4j_version
+	destinationDirectory = layout.buildDirectory.dir('generated/twitch-libs')
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	from {
+		configurations.twitchLibraries.resolvedConfiguration.resolvedArtifacts
+			.findAll { isSplitTwitchArtifact(it.name) }
+			.collect { zipTree(it.file) }
+	}
+	exclude 'META-INF/MANIFEST.MF', 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+	manifest {
+		attributes(
+			'Automatic-Module-Name': 'com.github.twitch4j.common',
+			'FMLModType': 'GAMELIBRARY'
+		)
+	}
+}
+
+dependencies {
+	implementation files(mergeTwitchCommonJar)
+	configurations.twitchLibraries.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+		if (!isSplitTwitchArtifact(artifact.name)) {
+			implementation files(artifact.file)
+			include("${artifact.moduleVersion.id.group}:${artifact.name}:${artifact.moduleVersion.id.version}") {
+				transitive = false
+			}
+		}
+	}
+}
+
+tasks.named('jar', Jar) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	from {
+		configurations.twitchLibraries.resolvedConfiguration.resolvedArtifacts
+			.findAll { isSplitTwitchArtifact(it.name) }
+			.collect { zipTree(it.file) }
+	}
+	exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'module-info.class'
+}

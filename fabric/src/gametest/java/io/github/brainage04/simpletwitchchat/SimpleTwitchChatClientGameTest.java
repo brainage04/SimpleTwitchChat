@@ -81,7 +81,13 @@ public final class SimpleTwitchChatClientGameTest implements FabricClientGameTes
     private static void assertCommandNames(final ClientGameTestContext context) {
         context.runOnClient(
                 client -> {
-                    final var root = client.getConnection().getCommands().getRoot();
+                    final var root =
+                            client.getConnection()
+                                    .commandSuggestions()
+                                    .parse("", client.getConnection().getSuggestionsProvider())
+                                    .parseResults()
+                                    .getContext()
+                                    .getRootNode();
                     for (String name : List.of("twitchchat", "twc")) {
                         if (root.getChild(name) == null) {
                             throw new AssertionError(
