@@ -19,7 +19,7 @@ config="simpletwitchchat.mixins.json"
 [[dependencies.simpletwitchchat]]
 modId="neoforge"
 type="required"
-versionRange="[26.3.0.99,)"
+versionRange="[26.4.0.0-beta,)"
 ordering="NONE"
 side="CLIENT"
 
