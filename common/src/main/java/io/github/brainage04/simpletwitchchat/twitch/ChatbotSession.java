@@ -19,6 +19,7 @@ final class ChatbotSession {
     private Bot bot;
     private URI activationUri;
     private boolean completed;
+    private boolean closed;
 
     ChatbotSession(
             final Supplier<Bot> bots,
@@ -51,7 +52,7 @@ final class ChatbotSession {
         final Bot previous;
         final Bot requestBot;
         synchronized (this) {
-            if (!replaces.test(this.bot)) {
+            if (this.closed || !replaces.test(this.bot)) {
                 return;
             }
             previous = this.bot;
@@ -75,7 +76,7 @@ final class ChatbotSession {
 
     private void requestAuthorization(final Bot requestBot) {
         synchronized (this) {
-            if (this.bot != requestBot) {
+            if (this.closed || this.bot != requestBot) {
                 return;
             }
         }
@@ -149,6 +150,10 @@ final class ChatbotSession {
     void close() {
         final Bot previous;
         synchronized (this) {
+            if (this.closed) {
+                return;
+            }
+            this.closed = true;
             previous = this.bot;
             this.bot = null;
             this.activationUri = null;
